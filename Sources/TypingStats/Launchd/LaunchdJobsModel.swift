@@ -21,7 +21,8 @@ final class LaunchdJobsModel: ObservableObject {
     }
 
     @Published private(set) var jobs: [LaunchdJob] = []
-    @Published private(set) var isLoading = false
+    @Published private var refreshTask: Task<Void, Never>?
+    var isLoading: Bool { refreshTask != nil }
     @Published private(set) var lastRefresh: Date?
     @Published var filter: Filter = .user
     @Published var searchText = ""
@@ -31,18 +32,20 @@ final class LaunchdJobsModel: ObservableObject {
     @Published private(set) var busyLabel: String?
     @Published private(set) var actionResult: ActionResult?
 
-    func refresh() {
-        guard !isLoading else { return }
-        isLoading = true
-        Task {
+    @discardableResult
+    func refresh() -> Task<Void, Never> {
+        if let refreshTask { return refreshTask }
+        let task = Task {
             let jobs = await Task.detached(priority: .userInitiated) {
                 LaunchdService.loadJobs()
             }.value
             self.jobs = jobs
             self.lastRefresh = Date()
             self.now = Date()
-            self.isLoading = false
+            self.refreshTask = nil
         }
+        refreshTask = task
+        return task
     }
 
     func refreshIfNeeded() {
@@ -85,6 +88,26 @@ final class LaunchdJobsModel: ObservableObject {
     }
 
     // MARK: - Actions
+
+    func updateJob(_ draft: LaunchdJobDraft) async throws {
+        try await Task.detached(priority: .userInitiated) {
+            try LaunchdService.updateJob(draft)
+        }.value
+        await refreshTask?.value
+        await refresh().value
+    }
+
+    func createJob(_ draft: LaunchdJobDraft) async throws {
+        try await Task.detached(priority: .userInitiated) {
+            try LaunchdService.createJob(draft)
+        }.value
+
+        // An earlier scan may have read the directory before the plist existed.
+        await refreshTask?.value
+        await refresh().value
+        filter = .user
+        searchText = ""
+    }
 
     /// Result of the last enable/disable/run, kept per label so switching jobs
     /// never shows a message that belongs to another one.

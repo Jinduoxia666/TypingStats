@@ -4,11 +4,16 @@ import Foundation
 /// every LaunchAgent plist on disk — including ones that are not loaded, which
 /// `launchctl` alone would never mention.
 ///
-/// Also the write side: enabling/disabling a job and running it once. Those go
-/// through `launchctl` exactly as they would in a terminal — nothing here edits
-/// a plist or touches launchd's databases directly.
+/// Creates new user plists and controls jobs through `launchctl`.
 enum LaunchdService {
     static var userDomain: String { "gui/\(getuid())" }
+
+    static func labelInUse(_ label: String) -> Bool {
+        // Also protect unloaded agents with a different plist filename, and
+        // persistent disable overrides that would prevent a new job from firing.
+        agentPlists()[label] != nil || disabledServices()[label] == true
+            || launchctl(["print", "\(userDomain)/\(label)"]).succeeded
+    }
 
     static func loadJobs() -> [LaunchdJob] {
         let loaded = loadedServices()

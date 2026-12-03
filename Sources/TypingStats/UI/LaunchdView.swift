@@ -1,14 +1,14 @@
 import SwiftUI
 import AppKit
+import Combine
 
-/// Read-only browser for the user launchd domain (`gui/$UID`): every agent that
-/// is loaded plus every LaunchAgent plist on disk, with one job's full
-/// configuration and its next trigger time on the right.
+/// Manages the user's launchd jobs and displays the selected job's schedule and logs.
 struct LaunchdView: View {
     var isActive: Bool = true
 
     @StateObject private var model = LaunchdJobsModel()
     @State private var selection: String?
+    @State private var showsCreationForm = false
     private let clockTimer = Timer.publish(every: 20, on: .main, in: .common).autoconnect()
 
     var body: some View {
@@ -28,6 +28,12 @@ struct LaunchdView: View {
         }
         .onAppear {
             model.refreshIfNeeded()
+        }
+        .sheet(isPresented: $showsCreationForm) {
+            LaunchdJobCreationView { draft in
+                try await model.createJob(draft)
+                selection = draft.label
+            }
         }
         .onReceive(clockTimer) { _ in
             model.tick()
@@ -55,8 +61,16 @@ struct LaunchdView: View {
             .pickerStyle(.segmented)
             .labelsHidden()
 
-            TextField("搜索标签或程序", text: $model.searchText)
-                .textFieldStyle(.roundedBorder)
+            HStack {
+                TextField("搜索标签或程序", text: $model.searchText)
+                    .textFieldStyle(.roundedBorder)
+                Button {
+                    showsCreationForm = true
+                } label: {
+                    Label("新增", systemImage: "plus")
+                }
+                .help("新增定时任务")
+            }
 
             List(model.filteredJobs, selection: $selection) { job in
                 jobRow(job)
@@ -186,6 +200,8 @@ private struct LaunchdJobDetailView: View {
     @State private var isLoadingLogs = false
     @State private var showsRawPlist = false
     @State private var showsPrintOutput = false
+    @State private var editableDraft: LaunchdJobDraft?
+    @State private var editingDraft: LaunchdJobDraft?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -198,11 +214,15 @@ private struct LaunchdJobDetailView: View {
             rawSections
         }
         .textSelection(.enabled)
+        .sheet(item: $editingDraft) { draft in
+            LaunchdJobCreationView(draft: draft, onCreate: model.updateJob)
+        }
         .onChange(of: model.actionResult) { _ in
             // Running the job on demand is the main reason to look at its log.
             reloadLogs()
         }
-        .task(id: job.label) {
+        .task(id: job) {
+            editableDraft = nil
             printOutput = nil
             plistText = nil
             // Never leave the previous job's log on screen while this one loads.
@@ -215,6 +235,10 @@ private struct LaunchdJobDetailView: View {
             plistText = await Task.detached(priority: .utility) {
                 plistPath.flatMap(LaunchdService.plistText(at:))
             }.value
+            let draft = await Task.detached(priority: .utility) {
+                LaunchdService.editableDraft(for: job)
+            }.value
+            if !Task.isCancelled { editableDraft = draft }
             printOutput = await Task.detached(priority: .utility) {
                 LaunchdService.printOutput(label: label)
             }.value
@@ -266,6 +290,14 @@ private struct LaunchdJobDetailView: View {
     private var controls: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
+                if let editableDraft {
+                    Button {
+                        editingDraft = editableDraft
+                    } label: {
+                        Label("编辑", systemImage: "pencil")
+                    }
+                    .disabled(isBusy)
+                }
                 Button {
                     model.toggleEnabled(job)
                 } label: {
