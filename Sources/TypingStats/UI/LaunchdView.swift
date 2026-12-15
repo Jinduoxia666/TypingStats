@@ -9,7 +9,14 @@ struct LaunchdView: View {
     @StateObject private var model = LaunchdJobsModel()
     @State private var selection: String?
     @State private var showsCreationForm = false
+    @Namespace private var rowSelectionNamespace
     private let clockTimer = Timer.publish(every: 20, on: .main, in: .common).autoconnect()
+
+    private var filterItems: [LiquidGlassTabItem<LaunchdJobsModel.Filter>] {
+        LaunchdJobsModel.Filter.allCases.map {
+            LiquidGlassTabItem(id: $0, title: $0.title)
+        }
+    }
 
     var body: some View {
         if isActive {
@@ -20,12 +27,15 @@ struct LaunchdView: View {
     }
 
     private var content: some View {
-        HSplitView {
+        HStack(spacing: 14) {
             jobList
-                .frame(minWidth: 240, idealWidth: 280, maxWidth: 360)
+                .frame(width: 300)
+                .liquidGlassCard(cornerRadius: 20)
             detailPane
-                .frame(minWidth: 360, maxWidth: .infinity, maxHeight: .infinity)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .liquidGlassCard(cornerRadius: 20)
         }
+        .padding(.top, 2)
         .onAppear {
             model.refreshIfNeeded()
         }
@@ -52,36 +62,47 @@ struct LaunchdView: View {
     // MARK: - List
 
     private var jobList: some View {
-        VStack(spacing: 8) {
-            Picker("", selection: $model.filter) {
-                ForEach(LaunchdJobsModel.Filter.allCases) { filter in
-                    Text(filter.title).tag(filter)
-                }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
+        VStack(spacing: 10) {
+            LiquidGlassTabs(items: filterItems, selection: $model.filter, compact: true, expands: true)
 
-            HStack {
-                TextField("搜索标签或程序", text: $model.searchText)
-                    .textFieldStyle(.roundedBorder)
+            HStack(spacing: 8) {
+                HStack(spacing: 6) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                    TextField("搜索标签或程序", text: $model.searchText)
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 12))
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .liquidGlassWell(cornerRadius: 11)
+
                 Button {
                     showsCreationForm = true
                 } label: {
                     Label("新增", systemImage: "plus")
                 }
+                .buttonStyle(LiquidGlassButtonStyle(variant: .obsidianPrimary, horizontalPadding: 11, verticalPadding: 6))
                 .help("新增定时任务")
             }
 
-            List(model.filteredJobs, selection: $selection) { job in
-                jobRow(job)
-                    .tag(job.label)
+            ScrollView {
+                LazyVStack(spacing: 3) {
+                    ForEach(model.filteredJobs) { job in
+                        jobRow(job)
+                    }
+                }
+                .padding(.vertical, 2)
             }
-            .listStyle(.inset)
+
+            Divider().opacity(0.35)
 
             HStack {
                 Text(footerText)
-                    .font(.caption)
+                    .font(.caption2)
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
                 Spacer()
                 Button {
                     model.refresh()
@@ -90,32 +111,53 @@ struct LaunchdView: View {
                         ProgressView().controlSize(.small)
                     } else {
                         Image(systemName: "arrow.clockwise")
+                            .font(.system(size: 11, weight: .medium))
                     }
                 }
-                .buttonStyle(.borderless)
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
                 .disabled(model.isLoading)
             }
         }
-        .padding(10)
+        .padding(12)
     }
 
     private func jobRow(_ job: LaunchdJob) -> some View {
-        HStack(spacing: 8) {
-            Circle()
-                .fill(statusColor(job))
-                .frame(width: 7, height: 7)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(job.label)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                Text(rowSubtitle(job))
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+        let isSelected = selection == job.label
+        return Button {
+            withAnimation(.spring(response: 0.28, dampingFraction: 0.78)) {
+                selection = job.label
             }
-            Spacer(minLength: 0)
+        } label: {
+            HStack(spacing: 9) {
+                Circle()
+                    .fill(statusColor(job))
+                    .frame(width: 7, height: 7)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(job.label)
+                        .font(.system(size: 12, weight: isSelected ? .semibold : .medium))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Text(rowSubtitle(job))
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(isSelected ? Color.primary : Color.primary.opacity(0.78))
+            .padding(.leading, 14)
+            .padding(.trailing, 10)
+            .padding(.vertical, 8)
+            .background {
+                if isSelected {
+                    FrostedGraphitePill(cornerRadius: 12)
+                        .matchedGeometryEffect(id: "launchdSelection", in: rowSelectionNamespace)
+                }
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
-        .padding(.vertical, 2)
+        .buttonStyle(.plain)
     }
 
     private func rowSubtitle(_ job: LaunchdJob) -> String {
@@ -126,10 +168,10 @@ struct LaunchdView: View {
     }
 
     private func statusColor(_ job: LaunchdJob) -> Color {
-        if job.isDisabled { return .secondary.opacity(0.5) }
-        if job.pid != nil { return .green }
-        if let status = job.lastExitStatus, status != 0 { return .orange }
-        if job.isLoaded { return .blue.opacity(0.6) }
+        if job.isDisabled { return .secondary.opacity(0.45) }
+        if job.pid != nil { return LiquidGlassTheme.chartEmerald }
+        if let status = job.lastExitStatus, status != 0 { return LiquidGlassTheme.chartAmber }
+        if job.isLoaded { return LiquidGlassTheme.chartSky }
         return .secondary.opacity(0.4)
     }
 
@@ -159,7 +201,7 @@ struct LaunchdView: View {
         if let job = model.job(withLabel: selection) {
             ScrollView {
                 LaunchdJobDetailView(job: job, model: model)
-                    .padding(16)
+                    .padding(18)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         } else {
@@ -227,21 +269,17 @@ private struct LaunchdJobDetailView: View {
             Text("将清空该任务的 \(clearableLogFiles.count) 个日志文件，此操作不可恢复。")
         }
         .onChange(of: model.actionResult) { _ in
-            // Running the job on demand is the main reason to look at its log.
             reloadLogs()
         }
         .task(id: job) {
             editableDraft = nil
             printOutput = nil
             plistText = nil
-            // Never leave the previous job's log on screen while this one loads.
             logFiles = []
             logClearError = nil
             reloadLogs()
             let label = job.label
             let plistPath = job.plistPath
-            // Both of these hit the disk (and `launchctl print` forks a
-            // process), so neither belongs on the main actor.
             plistText = await Task.detached(priority: .utility) {
                 plistPath.flatMap(LaunchdService.plistText(at:))
             }.value
@@ -258,14 +296,13 @@ private struct LaunchdJobDetailView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(job.label)
-                .font(.title3)
-                .fontWeight(.semibold)
+                .font(.title3.bold())
                 .lineLimit(2)
             HStack(spacing: 8) {
                 badge(job.statusText, color: statusColor)
                 badge(job.source.title, color: .secondary)
                 if let status = job.lastExitStatus {
-                    badge("上次退出 \(status)", color: status == 0 ? .secondary : .orange)
+                    badge("上次退出 \(status)", color: status == 0 ? .secondary : LiquidGlassTheme.chartAmber)
                 }
             }
             if let path = job.plistPath {
@@ -291,21 +328,20 @@ private struct LaunchdJobDetailView: View {
 
     private var statusColor: Color {
         if job.isDisabled { return .secondary }
-        if job.pid != nil { return .green }
-        return job.isLoaded ? .blue : .secondary
+        if job.pid != nil { return LiquidGlassTheme.chartEmerald }
+        return job.isLoaded ? LiquidGlassTheme.chartSky : .secondary
     }
 
-    /// Enable/disable and run-now. Both are plain `launchctl` calls and both are
-    /// reversible from this same row, so neither asks for a confirmation.
     private var controls: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 if let editableDraft {
                     Button {
                         editingDraft = editableDraft
                     } label: {
                         Label("编辑", systemImage: "pencil")
                     }
+                    .buttonStyle(LiquidGlassButtonStyle(variant: .clear, horizontalPadding: 13, verticalPadding: 6))
                     .disabled(isBusy)
                 }
                 Button {
@@ -316,6 +352,7 @@ private struct LaunchdJobDetailView: View {
                         systemImage: job.isDisabled ? "play.circle" : "pause.circle"
                     )
                 }
+                .buttonStyle(LiquidGlassButtonStyle(variant: .clear, horizontalPadding: 13, verticalPadding: 6))
                 .disabled(!canToggle || isBusy)
 
                 Button {
@@ -323,6 +360,7 @@ private struct LaunchdJobDetailView: View {
                 } label: {
                     Label("立即执行一次", systemImage: "bolt.fill")
                 }
+                .buttonStyle(LiquidGlassButtonStyle(variant: .obsidianPrimary, horizontalPadding: 15, verticalPadding: 6))
                 .disabled(!canRunNow || isBusy)
 
                 if isBusy {
@@ -336,7 +374,7 @@ private struct LaunchdJobDetailView: View {
                     ? "exclamationmark.triangle.fill"
                     : "checkmark.circle.fill")
                     .font(.caption)
-                    .foregroundStyle(result.isError ? Color.orange : Color.green)
+                    .foregroundStyle(result.isError ? LiquidGlassTheme.chartAmber : LiquidGlassTheme.chartEmerald)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
@@ -349,19 +387,9 @@ private struct LaunchdJobDetailView: View {
         }
     }
 
-    private var isBusy: Bool {
-        model.isBusy(job.label)
-    }
-
-    /// Re-enabling needs the plist to bootstrap from, so a job without one can
-    /// only ever be stopped — better to offer neither than a one-way switch.
-    private var canToggle: Bool {
-        job.plistPath != nil
-    }
-
-    private var canRunNow: Bool {
-        !job.isDisabled && (job.isLoaded || job.plistPath != nil)
-    }
+    private var isBusy: Bool { model.isBusy(job.label) }
+    private var canToggle: Bool { job.plistPath != nil }
+    private var canRunNow: Bool { !job.isDisabled && (job.isLoaded || job.plistPath != nil) }
 
     private var controlHint: String? {
         if !canToggle {
@@ -384,8 +412,7 @@ private struct LaunchdJobDetailView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     Text(nextFireText)
-                        .font(.title3)
-                        .fontWeight(.semibold)
+                        .font(.title3.bold())
                         .monospacedDigit()
                     if let relative = nextFireRelativeText {
                         Text(relative)
@@ -398,7 +425,7 @@ private struct LaunchdJobDetailView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-                Divider()
+                Divider().opacity(0.4)
                 ForEach(Array(job.schedule.descriptions.enumerated()), id: \.offset) { _, item in
                     Label(item, systemImage: "arrow.turn.down.right")
                         .font(.callout)
@@ -408,9 +435,7 @@ private struct LaunchdJobDetailView: View {
         }
     }
 
-    private var nextFireDate: Date? {
-        job.nextFireDate(after: now)
-    }
+    private var nextFireDate: Date? { job.nextFireDate(after: now) }
 
     private var nextFireText: String {
         if job.isDisabled { return "已停用" }
@@ -423,8 +448,6 @@ private struct LaunchdJobDetailView: View {
         return "· " + Self.relativeFormatter.localizedString(for: nextFireDate, relativeTo: now)
     }
 
-    /// launchd never exposes the load time an interval job counts from, so those
-    /// jobs get an explanation instead of an invented timestamp.
     private var nextFireNote: String? {
         if job.isDisabled { return "该任务已被 launchctl disable 停用,不会触发。" }
         if nextFireDate != nil {
@@ -554,16 +577,14 @@ private struct LaunchdJobDetailView: View {
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.quaternary.opacity(0.3))
-        .clipShape(RoundedRectangle(cornerRadius: 6))
+        .liquidGlassWell(cornerRadius: 10)
     }
 
-    /// Pinned to the bottom: the newest lines are the ones worth seeing first.
     private func logTailView(_ file: LaunchdLogFile) -> some View {
         MonospacedTextView(text: file.tail, scrollsToBottom: true)
             .frame(height: MonospacedTextView.height(for: file.tail, maximum: 240))
-            .background(.background.opacity(0.5))
-            .clipShape(RoundedRectangle(cornerRadius: 6))
+            .background(.background.opacity(0.45))
+            .clipShape(RoundedRectangle(cornerRadius: 8))
     }
 
     private func logMeta(_ file: LaunchdLogFile) -> String {
@@ -668,17 +689,16 @@ private struct LaunchdJobDetailView: View {
     private func rawText(_ text: String) -> some View {
         MonospacedTextView(text: text, scrollsToBottom: false)
             .frame(height: MonospacedTextView.height(for: text, maximum: 360))
-            .background(.quaternary.opacity(0.35))
-            .clipShape(RoundedRectangle(cornerRadius: 6))
+            .liquidGlassWell(cornerRadius: 8)
             .padding(.top, 6)
     }
 
     private func badge(_ text: String, color: Color) -> some View {
         Text(text)
-            .font(.caption)
-            .padding(.horizontal, 8)
+            .font(.caption.weight(.medium))
+            .padding(.horizontal, 9)
             .padding(.vertical, 3)
-            .background(color.opacity(0.15))
+            .background(color.opacity(0.14))
             .foregroundStyle(color == .secondary ? Color.secondary : color)
             .clipShape(Capsule())
     }
@@ -690,13 +710,12 @@ private struct LaunchdJobDetailView: View {
     ) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Label(title, systemImage: systemImage)
-                .font(.headline)
+                .font(.subheadline.weight(.semibold))
             content()
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.quaternary.opacity(0.35))
-        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .liquidGlassWell(cornerRadius: 14)
     }
 
     private static let fullFormatter: DateFormatter = {
@@ -714,13 +733,6 @@ private struct LaunchdJobDetailView: View {
     }()
 }
 
-/// Log and raw-output blocks run through AppKit rather than `Text`.
-///
-/// A few hundred lines in a selectable SwiftUI `Text` re-lay out on every
-/// rebuild of the enclosing view — and the detail pane rebuilds on every clock
-/// tick — which is what made opening a job with a real log feel stuck.
-/// `NSTextView` keeps its own layout across those rebuilds and only does work
-/// when the string actually changes.
 private struct MonospacedTextView: NSViewRepresentable {
     let text: String
     let scrollsToBottom: Bool
@@ -761,8 +773,6 @@ private struct MonospacedTextView: NSViewRepresentable {
     private func apply(_ text: String, to textView: NSTextView) {
         textView.string = text
         guard scrollsToBottom else { return }
-        // The layout is not final until this pass ends, so the newest lines can
-        // only be scrolled to afterwards.
         DispatchQueue.main.async {
             textView.scrollToEndOfDocument(nil)
         }

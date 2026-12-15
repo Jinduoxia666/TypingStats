@@ -8,22 +8,37 @@ struct ExportView: View {
     private let exporter = StatsExporter()
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("把全部历史数据导出为文件。包含:日期、当日按键数、字数、当日 Top app。")
-                .font(.callout)
-                .foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 6) {
+                Label("导出全部历史统计", systemImage: "square.and.arrow.up")
+                    .font(.subheadline.weight(.semibold))
+                Text("包含每日日期、当日按键数、估算字数与当日 Top 应用记录，可用于本地备份或数据分析。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .liquidGlassWell(cornerRadius: 13)
 
-            HStack {
+            HStack(spacing: 10) {
                 Button("导出 CSV…") { export(.csv) }
+                    .buttonStyle(LiquidGlassButtonStyle(variant: .obsidianPrimary))
                 Button("导出 JSON…") { export(.json) }
+                    .buttonStyle(LiquidGlassButtonStyle(variant: .clear))
             }
 
             if let message {
-                Text(message).font(.caption).foregroundStyle(.secondary)
+                Text(message)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .padding(10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .liquidGlassWell(cornerRadius: 10)
             }
-            Spacer()
+            Spacer(minLength: 0)
         }
-        .padding()
+        .padding(16)
     }
 
     private enum Format { case csv, json }

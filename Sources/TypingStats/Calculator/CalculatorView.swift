@@ -2,61 +2,65 @@ import SwiftUI
 
 struct CalculatorView: View {
     @ObservedObject var model: CalculatorModel
-    @AppStorage("calculatorTheme") private var themeChoice = CalculatorTheme.cream.rawValue
+    @AppStorage("calculatorTheme") private var themeChoice = "glass"
     @AppStorage("calculatorPinned") private var pinned = false
     var close: () -> Void
     var setPinned: (Bool) -> Void
     var resize: (Bool) -> Void
     private var theme: CalculatorTheme { CalculatorTheme(rawValue: themeChoice) ?? .cream }
-    private let keys = ["C", "7", "8", "9", "÷", "±", "4", "5", "6", "×",
-                        "%", "1", "2", "3", "+", "00", "0", ".", "=", "−"]
+    private var glass: Bool { themeChoice == "glass" }
+    private let keys = ["C", "(", ")", "÷", "7", "8", "9", "×", "4", "5", "6", "−",
+                        "1", "2", "3", "+", "0", ".", "⌫", "="]
+
+    static func panelSize(scientific: Bool) -> CGSize {
+        CGSize(width: scientific ? 484 : 310, height: 422)
+    }
 
     var body: some View {
+        let size = Self.panelSize(scientific: model.scientific)
         VStack(spacing: 12) {
             HStack(spacing: 10) {
-                Button(action: close) { Image(systemName: "xmark") }
-                    .help("关闭计算器").accessibilityLabel("关闭计算器")
-                Text("DESK CALC")
-                    .font(.system(size: 9, weight: .bold, design: .monospaced)).tracking(2)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 18)
+                Text("桌面计算器")
+                    .font(.system(size: 12, weight: .semibold))
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .overlay { WindowDragRegion().accessibilityHidden(true) }
+                Button(model.scientific ? "普通" : "科学") { model.press("SCI") }
+                    .accessibilityLabel("切换科学模式")
+                if model.scientific {
+                    Button(model.degrees ? "DEG" : "RAD") { model.press("DEG") }
+                        .accessibilityLabel("切换角度单位")
+                }
                 Menu {
+                    ForEach(["±", "%", "00"], id: \.self) { key in
+                        Button(key) { model.press(key) }
+                    }
+                    Divider()
                     Picker("配色", selection: $themeChoice) {
+                        Text("液态玻璃").tag("glass")
                         ForEach(CalculatorTheme.allCases) { Text($0.name).tag($0.rawValue) }
                     }
-                } label: { Image(systemName: "paintpalette") }
+                } label: { Image(systemName: "ellipsis.circle") }
                 .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-                .help("切换配色").accessibilityLabel("切换配色")
+                .help("更多运算与配色").accessibilityLabel("更多运算与配色")
                 Button {
                     pinned.toggle()
                     setPinned(pinned)
                 } label: { Image(systemName: pinned ? "pin.fill" : "pin") }
                 .help(pinned ? "取消置顶" : "始终置顶").accessibilityLabel(pinned ? "取消置顶" : "始终置顶")
+                Button(action: close) { Image(systemName: "xmark").frame(width: 16, height: 16) }
+                    .buttonStyle(LiquidGlassButtonStyle(variant: .clear, horizontalPadding: 6, verticalPadding: 6))
+                    .help("关闭计算器").accessibilityLabel("关闭计算器")
             }
             .buttonStyle(.plain)
-            .font(.system(size: 11, weight: .semibold))
-            .foregroundStyle(theme.ink)
-            .frame(height: 18)
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(glass ? Color.primary : theme.ink)
+            .frame(height: 28)
 
-            HStack {
-                Button(model.scientific ? "科学 ▾" : "普通 ▾") { model.press("SCI") }
-                    .accessibilityLabel("切换科学模式")
-                Spacer()
-                if model.scientific {
-                    Button(model.degrees ? "DEG · 角度" : "RAD · 弧度") { model.press("DEG") }
-                        .accessibilityLabel("切换角度单位")
-                }
-            }
-            .buttonStyle(.plain)
-            .font(.system(size: 11, weight: .semibold))
-            .foregroundStyle(theme.ink)
-
-            VStack(alignment: .trailing, spacing: 5) {
+            VStack(alignment: .trailing, spacing: 2) {
                 ScrollViewReader { proxy in
                     ScrollView(.vertical) {
                         Text(model.expression)
-                            .font(.system(size: 13, weight: .medium, design: .monospaced))
+                            .font(.system(size: 12, weight: .medium, design: .monospaced))
                             .multilineTextAlignment(.trailing)
                             .frame(maxWidth: .infinity, alignment: .trailing)
                             .fixedSize(horizontal: false, vertical: true)
@@ -65,67 +69,73 @@ struct CalculatorView: View {
                             .textSelection(.enabled)
                         Color.clear.frame(height: 1).id("expressionEnd")
                     }
-                    .frame(height: 44)
+                    .frame(height: 20)
                     .onChange(of: model.expression) { _ in proxy.scrollTo("expressionEnd", anchor: .bottom) }
                 }
-                HStack(spacing: 8) {
-                    Text(model.display)
-                        .font(.system(size: 32, weight: .semibold, design: .monospaced))
-                        .lineLimit(1).minimumScaleFactor(0.25)
-                        .frame(maxWidth: .infinity, alignment: .trailing)
-                        .accessibilityLabel("计算结果")
-                        .accessibilityValue(model.display)
-                    Button { model.press("⌫") } label: {
-                        Image(systemName: "delete.left").font(.system(size: 12))
-                    }
-                    .buttonStyle(.plain).help("退格").accessibilityLabel("退格")
+                Text(model.display)
+                    .font(.system(size: 30, weight: .bold, design: .monospaced))
+                    .lineLimit(1).minimumScaleFactor(0.25)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .accessibilityLabel("计算结果")
+                    .accessibilityValue(model.display)
+            }
+            .foregroundStyle(glass ? Color.primary : Color(red: 0.15, green: 0.18, blue: 0.12))
+            .padding(.horizontal, 14)
+            .frame(height: 86)
+            .background {
+                if glass {
+                    Color.clear.liquidGlassWell(cornerRadius: 16)
+                } else {
+                    RoundedRectangle(cornerRadius: 16).fill(theme.screen)
                 }
             }
-            .foregroundStyle(Color(red: 0.15, green: 0.18, blue: 0.12))
-            .padding(.horizontal, 12)
-            .frame(height: 108)
-            .background(theme.screen.shadow(.inner(color: .black.opacity(0.25), radius: 4, x: 1, y: 3)),
-                        in: RoundedRectangle(cornerRadius: 12))
-            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(.white.opacity(0.35), lineWidth: 2))
 
-            Rectangle().fill(theme.ink.opacity(0.12)).frame(height: 1)
-
-            HStack(alignment: .bottom, spacing: 16) {
+            HStack(spacing: 16) {
                 if model.scientific {
-                    LazyVGrid(columns: Array(repeating: GridItem(.fixed(44), spacing: 9), count: 3), spacing: 7) {
-                        ForEach(CalculatorModel.scientificKeys, id: \.self) { key in
-                            Button { model.press(key) } label: {
-                                Text(key).font(.system(size: 15, weight: .semibold, design: .rounded))
-                                    .frame(width: 44, height: 34)
-                            }
-                            .buttonStyle(CalculatorKeyStyle(color: theme.number, selected: false))
-                        }
-                    }
+                    keypad(CalculatorModel.scientificKeys, columns: 3)
+                        .frame(width: 158)
                 }
-                LazyVGrid(columns: Array(repeating: GridItem(.fixed(44), spacing: 9), count: 5), spacing: 10) {
-                    ForEach(keys, id: \.self) { key in
-                        Button { model.press(key) } label: {
-                            Text(key).font(.system(size: 23, weight: .semibold, design: .rounded))
-                                .frame(width: 44, height: 40)
-                        }
-                        .buttonStyle(CalculatorKeyStyle(color: keyColor(key), selected: model.operation == key))
-                        .accessibilityLabel(key == "C" ? "清零" : key)
-                    }
-                }
+                keypad(keys, columns: 4)
             }
-
         }
-        .padding(18)
-        .frame(width: model.scientific ? 466 : 292, height: 420)
+        .padding(16)
+        .frame(width: size.width, height: size.height)
         .background { WindowDragRegion().accessibilityHidden(true) }
-        .background(theme.shell.gradient, in: RoundedRectangle(cornerRadius: 30))
-        .overlay(RoundedRectangle(cornerRadius: 30).strokeBorder(.white.opacity(0.45), lineWidth: 2))
+        .background {
+            if glass {
+                Color.clear.liquidGlassCard(cornerRadius: 26, elevated: true)
+            } else {
+                RoundedRectangle(cornerRadius: 26).fill(theme.shell.gradient)
+            }
+        }
         .onChange(of: model.scientific) { value in
             UserDefaults.standard.set(value, forKey: "calculatorScientific")
             resize(value)
         }
         .onChange(of: model.degrees) { UserDefaults.standard.set(!$0, forKey: "calculatorRadians") }
-        .preferredColorScheme(theme == .cocoa ? .dark : .light)
+        .preferredColorScheme(glass ? nil : (theme == .cocoa ? .dark : .light))
+    }
+
+    private func keypad(_ labels: [String], columns: Int) -> some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: columns), spacing: 8) {
+            ForEach(labels, id: \.self) { key in
+                let button = Button { model.press(key) } label: {
+                    Text(key)
+                        .font(.system(size: 14, weight: .semibold, design: .monospaced))
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 44)
+                }
+                .accessibilityLabel(key == "C" ? "清零" : key == "⌫" ? "退格" : key)
+                if glass {
+                    button.buttonStyle(LiquidGlassButtonStyle(
+                        variant: key == "=" ? .obsidianPrimary : .clear,
+                        horizontalPadding: 0, verticalPadding: 0, cornerRadius: 13
+                    ))
+                } else {
+                    button.buttonStyle(CalculatorKeyStyle(color: keyColor(key), selected: model.operation == key))
+                }
+            }
+        }
     }
 
     private func keyColor(_ key: String) -> Color {

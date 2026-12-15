@@ -1,14 +1,33 @@
 import SwiftUI
 
 enum DeviceColor {
-    private static let palette: [Color] = [.orange, .green, .purple, .pink, .teal, .indigo]
+    /// Non-black, vibrant fluid-compatible palette for devices in charts.
+    private static let otherDevicePalette: [Color] = [
+        LiquidGlassTheme.chartViolet,
+        LiquidGlassTheme.chartEmerald,
+        LiquidGlassTheme.chartAmber,
+        LiquidGlassTheme.chartPink,
+        LiquidGlassTheme.chartIndigo,
+        LiquidGlassTheme.chartTeal
+    ]
 
-    static func color(for deviceId: String, isSelf: Bool) -> Color {
-        if isSelf { return .accentColor }
+    /// Vibrant non-black palette for Top App bars.
+    private static let appPalette: [Color] = [
+        LiquidGlassTheme.chartIndigo,
+        LiquidGlassTheme.chartViolet,
+        LiquidGlassTheme.chartSky,
+        LiquidGlassTheme.chartEmerald,
+        LiquidGlassTheme.chartAmber,
+        LiquidGlassTheme.chartPink
+    ]
 
-        let value = deviceId.unicodeScalars.reduce(UInt64(5381)) { hash, scalar in
-            ((hash << 5) &+ hash) &+ UInt64(scalar.value)
-        }
-        return palette[Int(value % UInt64(palette.count))]
+    static func palette(for otherIDs: [String]) -> [String: Color] {
+        Dictionary(uniqueKeysWithValues: Set(otherIDs).sorted().enumerated().map { index, id in
+            (id, otherDevicePalette[index % otherDevicePalette.count])
+        })
+    }
+
+    static func appColor(at index: Int) -> Color {
+        appPalette[index % appPalette.count]
     }
 }

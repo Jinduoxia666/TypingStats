@@ -19,6 +19,15 @@ struct ClipboardHistoryItem: Identifiable, Codable, Equatable {
     let thumbnailJPEGData: Data?
     let contentHash: String
 
+    var pinned: Bool?
+
+    var isCode: Bool {
+        guard let text else { return false }
+        let sample = text.prefix(1024).trimmingCharacters(in: .whitespacesAndNewlines)
+        return ["func ", "def ", "class ", "import ", "const ", "let ", "var ", "function ", "#!", "public ", "SELECT "]
+            .contains(where: sample.hasPrefix) || sample.contains("=>") || sample.contains("\":")
+    }
+
     var previewTitle: String {
         switch kind {
         case .text:
@@ -26,6 +35,24 @@ struct ClipboardHistoryItem: Identifiable, Codable, Equatable {
             return trimmed.isEmpty ? "空文本" : trimmed
         case .image:
             return "图片"
+        }
+    }
+}
+
+enum ClipboardFilter: String, CaseIterable {
+    case all = "全部", pinned = "已固定", code = "代码", text = "文本", image = "图片"
+
+    func apply(to items: [ClipboardHistoryItem], search: String) -> [ClipboardHistoryItem] {
+        let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
+        return items.filter { item in
+            guard query.isEmpty || item.previewTitle.localizedCaseInsensitiveContains(query) else { return false }
+            switch self {
+            case .all: return true
+            case .pinned: return item.pinned == true
+            case .code: return item.isCode
+            case .text: return item.kind == .text && !item.isCode
+            case .image: return item.kind == .image
+            }
         }
     }
 }

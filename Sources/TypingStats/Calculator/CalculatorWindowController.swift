@@ -17,7 +17,7 @@ final class CalculatorWindowController {
 
     func show(activate: Bool = true) {
         if panel == nil {
-            let window = CalculatorPanel(contentRect: NSRect(x: 0, y: 0, width: model.scientific ? 466 : 292, height: 420),
+            let window = CalculatorPanel(contentRect: NSRect(origin: .zero, size: CalculatorView.panelSize(scientific: model.scientific)),
                                          styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
             window.title = "桌面计算器"
             window.isReleasedWhenClosed = false
@@ -36,7 +36,7 @@ final class CalculatorWindowController {
             ))
             window.center()
             window.setFrameAutosaveName("DesktopCalculator")
-            window.setContentSize(NSSize(width: model.scientific ? 466 : 292, height: 420))
+            window.setContentSize(CalculatorView.panelSize(scientific: model.scientific))
             // Keep a restored window reachable after disconnecting a display.
             if !NSScreen.screens.contains(where: { $0.visibleFrame.contains(window.frame) }) {
                 window.center()
@@ -59,7 +59,7 @@ final class CalculatorWindowController {
     private func resize(scientific: Bool) {
         guard let panel else { return }
         var frame = panel.frame
-        frame.size = NSSize(width: scientific ? 466 : 292, height: 420)
+        frame.size = CalculatorView.panelSize(scientific: scientific)
         if let screen = panel.screen?.visibleFrame {
             frame.origin.x = min(max(frame.minX, screen.minX), screen.maxX - frame.width)
             frame.origin.y = min(max(frame.minY, screen.minY), screen.maxY - frame.height)

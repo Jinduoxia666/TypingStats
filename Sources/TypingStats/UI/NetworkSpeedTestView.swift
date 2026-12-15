@@ -6,6 +6,8 @@ struct NetworkSpeedTestView: View {
     @StateObject private var model = NetworkSpeedTestModel()
     @AppStorage("networkSpeedTestMaxRuntimeSeconds") private var testDurationSeconds =
         NetworkSpeedTestService.defaultTestDurationSeconds
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var pulse = false
 
     var body: some View {
         if isActive {
@@ -16,69 +18,68 @@ struct NetworkSpeedTestView: View {
     }
 
     private var content: some View {
-        ScrollView {
-            VStack(spacing: 20) {
-                header
-                resultCards
-                statusCard
-                controls
-                footer
+        GeometryReader { geometry in
+            ScrollView {
+                VStack(spacing: 20) {
+                    header
+                    resultCards
+                    statusCard
+                    controls
+                }
+                .padding(.vertical, 12)
+                .frame(maxWidth: 740, minHeight: geometry.size.height)
+                .frame(maxWidth: .infinity)
             }
-            .padding(24)
-            .frame(maxWidth: .infinity)
+        }
+        .onChange(of: model.isRunning) { running in
+            if running {
+                withAnimation(.easeInOut(duration: 1.2).repeatForever(autoreverses: true)) {
+                    pulse = true
+                }
+            } else {
+                withAnimation(.easeOut(duration: 0.2)) {
+                    pulse = false
+                }
+            }
         }
     }
 
     private var header: some View {
         VStack(spacing: 8) {
-            Image(systemName: "speedometer")
-                .font(.system(size: 42))
-                .foregroundStyle(.tint)
-            Text("Apple 网络质量")
-                .font(.title2)
-                .fontWeight(.semibold)
-            Text("使用 macOS 内置工具测试当前网络的速度与负载响应能力")
+            Text("macOS 内置 networkQuality 引擎")
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 5)
+                .background(LiquidGlassTheme.pillFill(colorScheme), in: Capsule())
+            Text("Apple 网络质量测试")
+                .font(.system(size: 24, weight: .bold))
+            Text("测试当前网络的吞吐速度与高负载交互响应能力（RPM）")
                 .font(.callout)
                 .foregroundStyle(.secondary)
         }
     }
 
     private var resultCards: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text("上次测试结果")
-                    .font(.headline)
-                Spacer()
-                if model.isRunning, model.result != nil {
-                    Text("正在更新…")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
-
-            HStack(spacing: 12) {
-                resultCard(
-                    title: "响应能力",
-                    value: formatted(model.result?.responsivenessRPM),
-                    unit: "RPM",
-                    systemImage: "waveform.path.ecg",
-                    color: .purple
-                )
-                resultCard(
-                    title: "下载",
-                    value: formatted(model.result?.downloadMegabitsPerSecond),
-                    unit: "Mbps",
-                    systemImage: "arrow.down.circle.fill",
-                    color: .blue
-                )
-                resultCard(
-                    title: "上传",
-                    value: formatted(model.result?.uploadMegabitsPerSecond),
-                    unit: "Mbps",
-                    systemImage: "arrow.up.circle.fill",
-                    color: .green
-                )
-            }
+        HStack(spacing: 14) {
+            resultCard(
+                title: "响应能力",
+                value: formatted(model.result?.responsivenessRPM),
+                unit: "RPM",
+                color: LiquidGlassTheme.chartViolet
+            )
+            resultCard(
+                title: "下载速度",
+                value: formatted(model.result?.downloadMegabitsPerSecond),
+                unit: "Mbps",
+                color: LiquidGlassTheme.chartSky
+            )
+            resultCard(
+                title: "上传速度",
+                value: formatted(model.result?.uploadMegabitsPerSecond),
+                unit: "Mbps",
+                color: LiquidGlassTheme.chartEmerald
+            )
         }
     }
 
@@ -86,32 +87,34 @@ struct NetworkSpeedTestView: View {
         title: String,
         value: String,
         unit: String,
-        systemImage: String,
         color: Color
     ) -> some View {
-        VStack(spacing: 8) {
-            Label(title, systemImage: systemImage)
-                .font(.callout)
+        VStack(spacing: 6) {
+            Text(title)
+                .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(color)
-            Text(value)
-                .font(.system(size: 28, weight: .semibold, design: .rounded))
-                .monospacedDigit()
+            GlassCounterText(
+                text: value,
+                font: .system(size: 36, weight: .bold)
+            )
             Text(unit)
-                .font(.caption)
+                .font(.system(size: 11))
                 .foregroundStyle(.secondary)
         }
-        .padding(16)
+        .padding(20)
         .frame(maxWidth: .infinity)
-        .background(.quaternary.opacity(0.35))
-        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .liquidGlassCard(cornerRadius: 20)
+        .shadow(
+            color: model.isRunning ? color.opacity(pulse ? 0.24 : 0.04) : .clear,
+            radius: pulse ? 18 : 6
+        )
     }
 
     private var statusCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text(statusText)
-                    .font(.callout)
-                    .fontWeight(.medium)
+                    .font(.callout.weight(.semibold))
                 Spacer()
                 if model.isRunning {
                     ProgressView()
@@ -119,23 +122,15 @@ struct NetworkSpeedTestView: View {
                 }
             }
 
-            if let result = model.result {
-                HStack(spacing: 16) {
-                    detail("空闲延迟", String(format: "%.1f ms", result.idleLatencyMilliseconds))
-                    detail("流量消耗", formattedBytes(result.totalBytesTransferred))
-                    detail(
-                        "下载 / 上传",
-                        "\(formattedBytes(result.downloadBytesTransferred)) / \(formattedBytes(result.uploadBytesTransferred))"
-                    )
-                }
-                HStack(spacing: 16) {
-                    if let interfaceName = result.interfaceName {
-                        detail("网络接口", interfaceName)
-                    }
-                    if let endpoint = result.testEndpoint {
-                        detail("测试节点", endpoint)
-                    }
-                }
+            Divider().opacity(0.4)
+            HStack(spacing: 12) {
+                let result = model.result
+                detail("空闲延迟", result.map { String(format: "%.1f ms", $0.idleLatencyMilliseconds) } ?? "—")
+                detail("流量消耗", result.map { formattedBytes($0.totalBytesTransferred) } ?? "—")
+                    .help(result.map { "下载 \(formattedBytes($0.downloadBytesTransferred)) · 上传 \(formattedBytes($0.uploadBytesTransferred))" } ?? "")
+                detail("网络接口", result?.interfaceName ?? "—")
+                detail("测试节点", result?.testEndpoint ?? "—")
+                    .help(result?.testEndpoint ?? "")
             }
 
             if let errorMessage = model.errorMessage {
@@ -145,19 +140,18 @@ struct NetworkSpeedTestView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .padding(14)
-        .background(.quaternary.opacity(0.25))
-        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .liquidGlassCard(cornerRadius: 18)
     }
 
     private func detail(_ title: String, _ value: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: 3) {
             Text(title)
                 .font(.caption2)
-                .foregroundStyle(.tertiary)
-            Text(value)
-                .font(.caption)
                 .foregroundStyle(.secondary)
+            Text(value)
+                .font(.system(size: 12, weight: .semibold, design: .monospaced))
                 .lineLimit(1)
                 .truncationMode(.middle)
         }
@@ -166,39 +160,42 @@ struct NetworkSpeedTestView: View {
 
     private var controls: some View {
         HStack(spacing: 12) {
-            Stepper(
-                value: $testDurationSeconds,
-                in: NetworkSpeedTestService.testDurationRange,
-                step: 5
-            ) {
-                HStack(spacing: 6) {
-                    Text("持续测试时长")
-                    Text("\(testDurationSeconds) 秒")
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
+            HStack(spacing: 8) {
+                Text("持续时长")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Button("−") {
+                    testDurationSeconds = max(NetworkSpeedTestService.testDurationRange.lowerBound, testDurationSeconds - 5)
                 }
+                .buttonStyle(LiquidGlassButtonStyle(variant: .clear, horizontalPadding: 9, verticalPadding: 4))
+                .disabled(model.isRunning || testDurationSeconds <= NetworkSpeedTestService.testDurationRange.lowerBound)
+
+                Text("\(testDurationSeconds) 秒")
+                    .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                    .monospacedDigit()
+                    .frame(width: 44)
+
+                Button("+") {
+                    testDurationSeconds = min(NetworkSpeedTestService.testDurationRange.upperBound, testDurationSeconds + 5)
+                }
+                .buttonStyle(LiquidGlassButtonStyle(variant: .clear, horizontalPadding: 9, verticalPadding: 4))
+                .disabled(model.isRunning || testDurationSeconds >= NetworkSpeedTestService.testDurationRange.upperBound)
             }
-            .disabled(model.isRunning)
 
             Spacer()
 
             if model.isRunning {
                 Button("取消", action: model.cancel)
+                    .buttonStyle(LiquidGlassButtonStyle(variant: .clear, horizontalPadding: 16, verticalPadding: 8))
             }
             Button(primaryButtonTitle) {
                 model.start(durationSeconds: testDurationSeconds)
             }
-                .buttonStyle(.borderedProminent)
-                .keyboardShortcut(.return, modifiers: [.command])
-                .disabled(model.isRunning)
+            .buttonStyle(LiquidGlassButtonStyle(variant: .obsidianPrimary, horizontalPadding: 24, verticalPadding: 10))
+            .help("显示多轮平均值与累计流量，RPM 越高表示交互响应越好，结果不会保存。")
+            .keyboardShortcut(.return, modifiers: [.command])
+            .disabled(model.isRunning)
         }
-    }
-
-    private var footer: some View {
-        Text("Apple 网络质量会在设定时长内连续测试。速度、延迟和响应能力显示多轮平均值，流量显示累计值；RPM 越高表示交互响应越好，结果不会保存。")
-            .font(.caption)
-            .foregroundStyle(.tertiary)
-            .multilineTextAlignment(.center)
     }
 
     private var statusText: String {
@@ -223,7 +220,7 @@ struct NetworkSpeedTestView: View {
         case .completed, .failed:
             return "重新测速"
         case .testing:
-            return "测速中"
+            return "测速中…"
         }
     }
 
