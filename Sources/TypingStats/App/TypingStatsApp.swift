@@ -33,7 +33,8 @@ struct TypingStatsApp: App {
             DashboardView()
                 .environmentObject(appState.dashboardStats)
                 .environmentObject(appState.clipboardViewModel)
-                .frame(minWidth: 720, minHeight: 480)
+                .frame(minWidth: 820, minHeight: 560)
+                .background(TransparentTitleBarAccessor(cornerRadius: 28))
                 .background(
                     WindowCloseObserver {
                         AppActivation.returnToMenuBarOnly()
@@ -47,7 +48,8 @@ struct TypingStatsApp: App {
                     AppActivation.returnToMenuBarOnly()
                 }
         }
-        .defaultSize(width: 860, height: 560)
+        .windowStyle(.hiddenTitleBar)
+        .defaultSize(width: 980, height: 640)
         .windowResizability(.contentMinSize)
 
     }

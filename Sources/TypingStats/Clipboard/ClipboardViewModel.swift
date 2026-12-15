@@ -8,27 +8,33 @@ final class ClipboardViewModel: ObservableObject {
 
     private var onClear: () -> Void = {}
     private var onPaste: (ClipboardHistoryItem) -> Void = { _ in }
-    private var onSelect: (Int) -> Void = { _ in }
+    private var onCopy: (ClipboardHistoryItem) -> Void = { _ in }
+    private var onPin: (ClipboardHistoryItem) -> Void = { _ in }
+    @Published var quickSearch = "" { didSet { refreshResults(reset: true) } }
+    @Published var quickFilter = ClipboardFilter.all { didSet { refreshResults(reset: true) } }
+    @Published private(set) var quickItems: [ClipboardHistoryItem] = []
+
+    private func refreshResults(reset: Bool) {
+        quickItems = quickFilter.apply(to: items, search: quickSearch)
+        select(at: reset ? 0 : selectionIndex)
+    }
 
     func configure(
         onClear: @escaping () -> Void,
         onPaste: @escaping (ClipboardHistoryItem) -> Void,
-        onSelect: @escaping (Int) -> Void
+        onCopy: @escaping (ClipboardHistoryItem) -> Void,
+        onPin: @escaping (ClipboardHistoryItem) -> Void
     ) {
         self.onClear = onClear
         self.onPaste = onPaste
-        self.onSelect = onSelect
+        self.onCopy = onCopy
+        self.onPin = onPin
     }
 
     func update(items: [ClipboardHistoryItem]) {
         if self.items != items {
             self.items = items
-        }
-    }
-
-    func update(selectionIndex: Int) {
-        if self.selectionIndex != selectionIndex {
-            self.selectionIndex = selectionIndex
+            refreshResults(reset: false)
         }
     }
 
@@ -47,6 +53,15 @@ final class ClipboardViewModel: ObservableObject {
     }
 
     func select(at index: Int) {
-        onSelect(index)
+        let next = max(0, min(index, quickItems.count - 1))
+        if selectionIndex != next { selectionIndex = next }
+    }
+
+    func copy(_ item: ClipboardHistoryItem) { onCopy(item) }
+    func togglePin(_ item: ClipboardHistoryItem) { onPin(item) }
+
+    func pasteQuickItem(at index: Int) {
+        guard quickItems.indices.contains(index) else { return }
+        paste(quickItems[index])
     }
 }

@@ -75,7 +75,7 @@ extension LaunchdService {
         return loadedForRun ? "已加载并执行一次" : "已执行一次"
     }
 
-    private static func require(_ result: CommandResult, command: String) throws {
+    static func require(_ result: CommandResult, command: String) throws {
         guard !result.succeeded else { return }
         throw ControlError.commandFailed(
             command: command,

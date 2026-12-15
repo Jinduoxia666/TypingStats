@@ -5,10 +5,17 @@ struct HistoryChartView: View {
     var isActive: Bool = true
 
     @State private var days: [DeviceDayBreakdown] = []
+    @State private var colors: [String: Color] = [:]
     @State private var range = 7
     @State private var selectedDate: String?
     @State private var isReloading = false
     @State private var pendingRange: Int?
+
+    private let rangeItems: [LiquidGlassTabItem<Int>] = [
+        LiquidGlassTabItem(id: 7, title: "7 天"),
+        LiquidGlassTabItem(id: 30, title: "30 天"),
+        LiquidGlassTabItem(id: 90, title: "90 天")
+    ]
 
     var body: some View {
         if isActive {
@@ -19,27 +26,33 @@ struct HistoryChartView: View {
     }
 
     private var content: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 16) {
             HStack {
-                Text("历史趋势").font(.headline)
-                Spacer()
-                Picker("", selection: $range) {
-                    Text("7 天").tag(7)
-                    Text("30 天").tag(30)
-                    Text("90 天").tag(90)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("历史趋势")
+                        .font(.system(size: 18, weight: .bold))
+                    Text("按设备堆叠的每日估算字数柱状图")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
                 }
-                .pickerStyle(.segmented)
-                .fixedSize()
+                Spacer()
+                LiquidGlassTabs(items: rangeItems, selection: $range)
             }
 
-            if days.allSatisfy({ $0.totalKeystrokes == 0 }) {
-                emptyState
-            } else {
-                chart
-                totals
+            VStack(alignment: .leading, spacing: 14) {
+                if days.allSatisfy({ $0.totalKeystrokes == 0 }) {
+                    emptyState
+                } else {
+                    chart
+                    Divider().opacity(0.4)
+                    totals
+                }
             }
+            .padding(20)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .liquidGlassCard(cornerRadius: 22)
         }
-        .padding()
+        .padding(.top, 2)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .onAppear(perform: reload)
         .onChange(of: range) { _ in reload() }
@@ -54,17 +67,25 @@ struct HistoryChartView: View {
                     x: .value("日期", segment.date),
                     y: .value("字数", chars(segment.keystrokes))
                 )
-                .foregroundStyle(segmentColor(segment))
+                .foregroundStyle(segmentColor(segment).opacity(0.9))
+                .cornerRadius(4)
             }
             .chartXAxis {
-                AxisMarks(values: days.map(\.date)) { value in
-                    AxisGridLine()
-                    AxisTick()
+                AxisMarks(values: axisDates) { value in
+                    AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5, dash: [3, 3]))
+                        .foregroundStyle(.secondary.opacity(0.18))
                     AxisValueLabel {
                         if let key = value.as(String.self) {
                             Text(shortLabel(key))
                         }
                     }
+                }
+            }
+            .chartYAxis {
+                AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { _ in
+                    AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5, dash: [3, 3]))
+                        .foregroundStyle(.secondary.opacity(0.2))
+                    AxisValueLabel()
                 }
             }
             .chartOverlay { proxy in
@@ -89,7 +110,14 @@ struct HistoryChartView: View {
                 tooltip(for: selectedDay)
             }
         }
-        .frame(minHeight: 260)
+        .frame(minHeight: 220, maxHeight: .infinity)
+    }
+
+    private var axisDates: [String] {
+        let all = days.map(\.date)
+        guard all.count > 10 else { return all }
+        let strideStep = max(all.count / 7, 1)
+        return stride(from: 0, to: all.count, by: strideStep).map { all[$0] }
     }
 
     private var totals: some View {
@@ -97,17 +125,48 @@ struct HistoryChartView: View {
         let total = CharEstimate.characters(fromKeystrokes: totalKeys, factor: factor)
         let activeDays = days.filter { $0.totalKeystrokes > 0 }.count
         let average = activeDays > 0 ? total / activeDays : 0
-        return HStack(spacing: 24) {
-            totalItem("字数合计", total)
-            totalItem("日均字数(有记录的天)", average)
+        return HStack(spacing: 28) {
+            totalItem("周期字数合计", total)
+            totalItem("日均字数（有记录）", average)
+            Spacer()
+            deviceLegend
         }
-        .font(.callout)
     }
 
     private func totalItem(_ label: String, _ value: Int) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(label).foregroundStyle(.secondary).font(.caption)
-            Text("\(value)").monospacedDigit().fontWeight(.medium)
+            Text(label)
+                .foregroundStyle(.secondary)
+                .font(.caption)
+            GlassCounterText(
+                text: "\(value.formatted()) 字",
+                font: .system(size: 18, weight: .bold, design: .rounded)
+            )
+        }
+    }
+
+    private var deviceLegend: some View {
+        let uniqueDevices: [(id: String, name: String, isSelf: Bool)] = {
+            var seen = Set<String>()
+            var result: [(String, String, Bool)] = []
+            for seg in chartSegments where !seen.contains(seg.deviceId) {
+                seen.insert(seg.deviceId)
+                result.append((seg.deviceId, seg.isSelf ? "本机" : seg.deviceName, seg.isSelf))
+            }
+            return result.sorted { $0.2 != $1.2 ? $0.2 : $0.1 < $1.1 }
+        }()
+
+        return HStack(spacing: 12) {
+            ForEach(uniqueDevices, id: \.id) { device in
+                HStack(spacing: 5) {
+                    RoundedRectangle(cornerRadius: 2.5)
+                        .fill(colors[device.id] ?? LiquidGlassTheme.chartSky)
+                        .frame(width: 9, height: 9)
+                    Text(device.name)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
         }
     }
 
@@ -125,7 +184,7 @@ struct HistoryChartView: View {
     }
 
     private func segmentColor(_ segment: DeviceDayStat) -> Color {
-        DeviceColor.color(for: segment.deviceId, isSelf: segment.isSelf)
+        colors[segment.deviceId] ?? LiquidGlassTheme.chartSky
     }
 
     private func tooltip(for day: DeviceDayBreakdown) -> some View {
@@ -133,6 +192,7 @@ struct HistoryChartView: View {
             Text(shortLabel(day.date))
                 .font(.caption)
                 .fontWeight(.semibold)
+                .foregroundStyle(.secondary)
             ForEach(day.segments) { segment in
                 HStack(spacing: 6) {
                     Circle()
@@ -140,26 +200,25 @@ struct HistoryChartView: View {
                         .frame(width: 7, height: 7)
                     Text(segment.isSelf ? "本机" : segment.deviceName)
                     Spacer()
-                    Text("\(chars(segment.keystrokes)) 字")
+                    Text("\(chars(segment.keystrokes).formatted()) 字")
                         .monospacedDigit()
                 }
             }
-            Divider()
+            Divider().opacity(0.4)
             HStack {
                 Text("合计")
                 Spacer()
-                Text("\(chars(day.totalKeystrokes)) 字")
+                Text("\(chars(day.totalKeystrokes).formatted()) 字")
                     .monospacedDigit()
             }
-            .fontWeight(.medium)
+            .fontWeight(.semibold)
         }
         .font(.caption)
-        .padding(10)
-        .frame(width: 180)
-        .background(.regularMaterial)
-        .clipShape(RoundedRectangle(cornerRadius: 8))
-        .shadow(radius: 6, y: 2)
-        .padding(8)
+        .padding(11)
+        .frame(width: 184)
+        .liquidGlassCard(cornerRadius: 14, elevated: true)
+        .allowsHitTesting(false)
+        .padding(6)
     }
 
     private var emptyState: some View {
@@ -186,6 +245,7 @@ struct HistoryChartView: View {
             DispatchQueue.main.async {
                 if range == requestedRange {
                     days = result
+                    colors = DeviceColor.palette(for: result.flatMap(\.segments).filter { !$0.isSelf }.map(\.deviceId))
                     selectedDate = nil
                 }
                 isReloading = false
@@ -199,8 +259,8 @@ struct HistoryChartView: View {
         }
     }
 
-    /// "2026-06-18" → "06-18"
+    /// "2026-06-18" → "06/18"
     private func shortLabel(_ key: String) -> String {
-        String(key.suffix(5))
+        String(key.suffix(5)).replacingOccurrences(of: "-", with: "/")
     }
 }

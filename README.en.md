@@ -25,7 +25,7 @@ Keystroke tracking **counts only and never records content**. Data stays on your
 | Timestamp converter | `⌃⌥⌘T` | Converts between Unix timestamps (seconds / milliseconds) and dates. Prefills from the clipboard and pastes the result back into the previous app. |
 | Persistent timestamp window | Menu bar → 时间戳转换 | Live conversion, click or Return to copy without closing; supports dragging, always-on-top, and position restoration. |
 | Input source lock | Menu bar panel / Settings | Switches back to your chosen input source when something changes it, at most once every 2 seconds. |
-| launchd jobs | Main window "定时任务" | Lists your launchd jobs with schedules, next run time and logs. Enable, disable or run a job once. |
+| launchd jobs | Main window "定时任务" | Create and edit daily or fixed-interval schedules for local CLIs. View schedules, next run times and logs, and enable, disable or run a job once. |
 | Network speed test | Main window "更多 → 网络测速" | Runs macOS's built-in `networkQuality` for throughput, latency and RPM. |
 
 Both global shortcuts can be re-recorded in Settings → 通用. Main window pages use `⌘1`–`⌘6`.

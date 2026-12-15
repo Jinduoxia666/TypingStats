@@ -2,86 +2,195 @@ import AppKit
 import SwiftUI
 
 struct SettingsView: View {
+    private enum SettingsTab: String, CaseIterable {
+        case general = "通用"
+        case apps = "排除应用"
+        case sync = "iCloud 同步"
+        case export = "数据导出"
+    }
+
     @EnvironmentObject private var state: AppState
     @EnvironmentObject private var fixedInputSource: FixedInputSourceController
+    @State private var selectedTab: SettingsTab = .general
+
+    private var tabItems: [LiquidGlassTabItem<SettingsTab>] {
+        SettingsTab.allCases.map { LiquidGlassTabItem(id: $0, title: $0.rawValue) }
+    }
+
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        TabView {
-            general.tabItem { Label("通用", systemImage: "gear") }
-            ExcludedAppsView().tabItem { Label("应用", systemImage: "app.dashed") }
-            SyncView().tabItem { Label("同步", systemImage: "icloud") }
-            ExportView().tabItem { Label("数据", systemImage: "square.and.arrow.up") }
+        let windowShape = RoundedRectangle(cornerRadius: 26, style: .continuous)
+        ZStack {
+            FluidWallpaperBackground()
+
+            VStack(alignment: .leading, spacing: 16) {
+                HStack {
+                    Text("TypingStats 设置")
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundStyle(.primary.opacity(0.88))
+                    Spacer()
+                }
+                .padding(.leading, 66)
+                .padding(.top, 4)
+                .frame(height: 26)
+
+                LiquidGlassTabs(items: tabItems, selection: $selectedTab, expands: true)
+
+                Group {
+                    switch selectedTab {
+                    case .general:
+                        general
+                    case .apps:
+                        ExcludedAppsView()
+                    case .sync:
+                        SyncView()
+                    case .export:
+                        ExportView()
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .liquidGlassCard(cornerRadius: 20)
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 20)
+            .padding(.bottom, 20)
         }
-        .frame(width: 480, height: 400)
+        .clipShape(windowShape)
+        .overlay {
+            windowShape
+                .strokeBorder(LiquidGlassTheme.cardBorder(colorScheme), lineWidth: 1)
+                .allowsHitTesting(false)
+        }
+        .ignoresSafeArea(.container, edges: .top)
+        .background(TransparentTitleBarAccessor(cornerRadius: 26))
+        .frame(width: 520, height: 460)
     }
 
     private var general: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Label("TypingStats 记录你每天输入的字数。", systemImage: "keyboard")
-                .font(.headline)
-
-            Stepper(value: $state.keystrokesPerCharacter, in: 1.0...6.0, step: 0.5) {
-                HStack {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
                     Text("平均每字按键数")
-                    Spacer()
-                    Text(String(format: "%.1f", state.keystrokesPerCharacter))
-                        .monospacedDigit()
+                        .font(.subheadline.weight(.semibold))
+                    Text("中文拼音建议 2.0–3.0，纯英文设 1.0")
+                        .font(.caption2)
                         .foregroundStyle(.secondary)
                 }
-            }
+                Spacer()
+                HStack(spacing: 8) {
+                    Button("−") {
+                        state.keystrokesPerCharacter = max(1.0, state.keystrokesPerCharacter - 0.5)
+                    }
+                    .buttonStyle(LiquidGlassButtonStyle(variant: .clear, horizontalPadding: 9, verticalPadding: 4))
+                    .disabled(state.keystrokesPerCharacter <= 1.0)
 
-            Toggle("固定输入法", isOn: $fixedInputSource.isEnabled)
+                    Text(String(format: "%.1f", state.keystrokesPerCharacter))
+                        .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                        .monospacedDigit()
+                        .frame(width: 30)
 
-            Picker("输入法", selection: $fixedInputSource.selectedInputSourceID) {
-                ForEach(fixedInputSource.availableInputSources) { inputSource in
-                    Text(inputSource.name).tag(inputSource.id)
+                    Button("+") {
+                        state.keystrokesPerCharacter = min(6.0, state.keystrokesPerCharacter + 0.5)
+                    }
+                    .buttonStyle(LiquidGlassButtonStyle(variant: .clear, horizontalPadding: 9, verticalPadding: 4))
+                    .disabled(state.keystrokesPerCharacter >= 6.0)
                 }
             }
-            .disabled(fixedInputSource.availableInputSources.isEmpty)
+            .padding(12)
+            .liquidGlassWell(cornerRadius: 13)
 
-            Text("启用后，切换到其他输入法时会自动恢复为所选输入法。")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text("固定输入法")
+                        .font(.subheadline.weight(.medium))
+                    Spacer()
+                    Toggle("固定输入法", isOn: $fixedInputSource.isEnabled)
+                        .labelsHidden()
+                        .toggleStyle(LiquidGlassToggleStyle())
+                }
 
-            HStack {
-                Text("剪贴板历史快捷键")
-                Spacer()
-                ShortcutRecorderButton(
-                    shortcut: $state.clipboardShortcut,
-                    onRecordingChanged: state.setShortcutRecording
-                )
+                Menu {
+                    ForEach(fixedInputSource.availableInputSources) { inputSource in
+                        Button {
+                            fixedInputSource.selectedInputSourceID = inputSource.id
+                        } label: {
+                            if inputSource.id == fixedInputSource.selectedInputSourceID {
+                                Label(inputSource.name, systemImage: "checkmark")
+                            } else {
+                                Text(inputSource.name)
+                            }
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        Text(selectedInputSourceName)
+                            .font(.system(size: 12))
+                            .lineLimit(1)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 9, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.horizontal, 10)
+                    .frame(height: 28)
+                    .liquidGlassWell(cornerRadius: 10)
+                }
+                .menuStyle(.button)
+                .buttonStyle(.plain)
+                .menuIndicator(.hidden)
+                .accessibilityLabel("输入法")
+                .accessibilityValue(selectedInputSourceName)
+                .disabled(fixedInputSource.availableInputSources.isEmpty)
             }
+            .padding(12)
+            .liquidGlassWell(cornerRadius: 13)
 
-            HStack {
-                Text("时间戳转换快捷键")
-                Spacer()
-                ShortcutRecorderButton(
-                    shortcut: $state.timestampShortcut,
-                    onRecordingChanged: state.setShortcutRecording
-                )
+            VStack(spacing: 8) {
+                HStack {
+                    Text("剪贴板历史快捷键")
+                        .font(.subheadline)
+                    Spacer()
+                    ShortcutRecorderButton(
+                        shortcut: $state.clipboardShortcut,
+                        onRecordingChanged: state.setShortcutRecording
+                    )
+                }
+                Divider().opacity(0.35)
+                HStack {
+                    Text("时间戳转换快捷键")
+                        .font(.subheadline)
+                    Spacer()
+                    ShortcutRecorderButton(
+                        shortcut: $state.timestampShortcut,
+                        onRecordingChanged: state.setShortcutRecording
+                    )
+                }
             }
+            .padding(12)
+            .liquidGlassWell(cornerRadius: 13)
 
-            Text("字数 = 计入的按键数 ÷ 该系数。只统计 a–z、A–Z、0–9,标点/空格/回车/方向键不计入。中文拼音一般设 2–3;纯英文可设 1。")
+            Text("统计完全在本地进行，不上传任何内容。只统计 a–z、A–Z、0–9。")
                 .font(.caption)
                 .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
 
-            Text("统计完全在本地进行,不上传任何内容。在「应用」标签页可排除不想统计的 app。")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-
-            Spacer()
+            Spacer(minLength: 0)
 
             Text(versionText)
                 .font(.caption2)
                 .monospacedDigit()
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(.secondary)
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .trailing)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding()
+        .padding(16)
+    }
+
+    private var selectedInputSourceName: String {
+        fixedInputSource.availableInputSources.first {
+            $0.id == fixedInputSource.selectedInputSourceID
+        }?.name ?? "暂无可用输入法"
     }
 
     private var versionText: String {
@@ -101,7 +210,11 @@ private struct ShortcutRecorderButton: View {
         Button(isRecording ? "按下快捷键..." : shortcut.displayText) {
             toggleRecording()
         }
-        .buttonStyle(.bordered)
+        .buttonStyle(LiquidGlassButtonStyle(
+            variant: isRecording ? .obsidianPrimary : .clear,
+            horizontalPadding: 12,
+            verticalPadding: 5
+        ))
         .onDisappear {
             stopRecording()
         }

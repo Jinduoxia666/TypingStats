@@ -36,8 +36,6 @@ final class AppState: ObservableObject {
     @Published private(set) var syncedDevices: [SyncedDeviceInfo] = [] {
         didSet { refreshDashboardStats() }
     }
-    private(set) var clipboardItems: [ClipboardHistoryItem] = []
-    private(set) var clipboardSelectionIndex: Int = 0
     @Published var clipboardShortcut: ClipboardShortcut {
         didSet {
             UserDefaults.standard.set(Int(clipboardShortcut.keyCode), forKey: Keys.clipboardShortcutKeyCode)
@@ -129,7 +127,8 @@ final class AppState: ObservableObject {
         clipboardViewModel.configure(
             onClear: { [weak self] in self?.clearClipboardHistory() },
             onPaste: { [weak self] item in self?.pasteClipboardItem(item) },
-            onSelect: { [weak self] index in self?.selectClipboardItem(at: index) }
+            onCopy: { [weak self] item in self?.clipboardHistory.writeToPasteboard(item) },
+            onPin: { [weak self] item in self?.clipboardHistory.togglePin(item) }
         )
         clipboardViewModel.update(shortcut: clipboardShortcut)
         timestampWindowController.onPasteBack = { [weak self] target in
@@ -185,21 +184,23 @@ final class AppState: ObservableObject {
         guard canOpenToolWindow else { return }
         timestampWindowController.closeIfUnpinned()
         clipboardTargetApplication = currentPasteTargetApplication()
-        selectClipboardItem(at: 0)
+        clipboardViewModel.quickFilter = .all
+        clipboardViewModel.quickSearch = ""
         if clipboardWindowController == nil {
             clipboardWindowController = ClipboardHistoryWindowController(state: self)
         }
         clipboardWindowController?.show()
     }
 
-    func closeClipboardHistory(returnToMenuBarOnly: Bool = true) {
-        clipboardWindowController?.close(returnToMenuBarOnly: returnToMenuBarOnly)
+    func closeClipboardIfUnpinned() {
+        guard clipboardWindowController?.pinned != true else { return }
+        clipboardWindowController?.close(returnToMenuBarOnly: false)
         clipboardTargetApplication = nil
     }
 
     func showTimestampTool() {
         guard canOpenToolWindow, !isCapturingSelectedText else { return }
-        closeClipboardHistory(returnToMenuBarOnly: false)
+        closeClipboardIfUnpinned()
         let targetApp = currentPasteTargetApplication()
         isCapturingSelectedText = true
         Task { @MainActor [weak self] in
@@ -216,7 +217,7 @@ final class AppState: ObservableObject {
     }
 
     func showTimestampFromMenuBar() {
-        closeClipboardHistory(returnToMenuBarOnly: false)
+        closeClipboardIfUnpinned()
         let targetApp = currentPasteTargetApplication()
         let selected = SelectedTextReader.readSelectedTextSynchronously(from: targetApp)
         let autoInput = Self.convertibleInput(selectedText: selected)
@@ -236,7 +237,7 @@ final class AppState: ObservableObject {
 
     func prepareToOpenMainWindow() {
         suppressToolWindowsUntil = Date().addingTimeInterval(0.6)
-        closeClipboardHistory(returnToMenuBarOnly: false)
+        closeClipboardIfUnpinned()
         timestampWindowController.closeIfUnpinned()
     }
 
@@ -244,7 +245,7 @@ final class AppState: ObservableObject {
         isRecordingShortcut = recording
         if recording {
             suppressToolWindowsUntil = .distantFuture
-            closeClipboardHistory(returnToMenuBarOnly: false)
+            closeClipboardIfUnpinned()
             timestampWindowController.closeIfUnpinned()
         } else {
             suppressToolWindowsUntil = Date().addingTimeInterval(0.25)
@@ -293,26 +294,6 @@ final class AppState: ObservableObject {
 
     func clearClipboardHistory() {
         clipboardHistory.clear()
-    }
-
-    func selectClipboardItem(at index: Int) {
-        guard !clipboardItems.isEmpty else {
-            clipboardSelectionIndex = 0
-            clipboardViewModel.update(selectionIndex: 0)
-            return
-        }
-        let maxIndex = min(clipboardItems.count, ClipboardPickerConfig.maxItems) - 1
-        clipboardSelectionIndex = min(max(index, 0), maxIndex)
-        clipboardViewModel.update(selectionIndex: clipboardSelectionIndex)
-    }
-
-    func moveClipboardSelection(by delta: Int) {
-        selectClipboardItem(at: clipboardSelectionIndex + delta)
-    }
-
-    func pasteSelectedClipboardItem() {
-        guard clipboardItems.indices.contains(clipboardSelectionIndex) else { return }
-        pasteClipboardItem(clipboardItems[clipboardSelectionIndex])
     }
 
     // MARK: - iCloud sync
@@ -402,7 +383,7 @@ final class AppState: ObservableObject {
             todayKeystrokes: todayKeystrokes,
             otherDevicesTodayKeystrokes: otherDevicesTodayKeystrokes,
             keystrokesPerCharacter: keystrokesPerCharacter,
-            deviceCount: syncedDevices.count
+            devices: syncedDevices
         )
     }
 
@@ -440,12 +421,8 @@ final class AppState: ObservableObject {
     }
 
     private func startClipboardHistory() {
-        clipboardItems = clipboardHistory.items
-        clipboardViewModel.update(items: clipboardItems)
         clipboardCancellable = clipboardHistory.$items.sink { [weak self] items in
-            self?.clipboardItems = items
             self?.clipboardViewModel.update(items: items)
-            self?.selectClipboardItem(at: self?.clipboardSelectionIndex ?? 0)
         }
         clipboardHistory.start()
 

@@ -4,7 +4,8 @@ struct DashboardStatsSnapshot: Equatable {
     let todayKeystrokes: Int
     let otherDevicesTodayKeystrokes: Int
     let keystrokesPerCharacter: Double
-    let deviceCount: Int
+    let devices: [SyncedDeviceInfo]
+    var deviceCount: Int { max(devices.count, 1) }
 
     var todayKeystrokesMerged: Int {
         todayKeystrokes + otherDevicesTodayKeystrokes
@@ -17,20 +18,20 @@ final class DashboardStatsModel: ObservableObject {
         todayKeystrokes: 0,
         otherDevicesTodayKeystrokes: 0,
         keystrokesPerCharacter: CharEstimate.defaultFactor,
-        deviceCount: 1
+        devices: []
     )
 
     func update(
         todayKeystrokes: Int,
         otherDevicesTodayKeystrokes: Int,
         keystrokesPerCharacter: Double,
-        deviceCount: Int
+        devices: [SyncedDeviceInfo]
     ) {
         let next = DashboardStatsSnapshot(
             todayKeystrokes: todayKeystrokes,
             otherDevicesTodayKeystrokes: otherDevicesTodayKeystrokes,
             keystrokesPerCharacter: keystrokesPerCharacter,
-            deviceCount: max(deviceCount, 1)
+            devices: devices
         )
         if snapshot != next {
             snapshot = next

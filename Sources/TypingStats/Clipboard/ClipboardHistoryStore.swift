@@ -78,6 +78,12 @@ final class ClipboardHistoryStore: ObservableObject {
         save()
     }
 
+    func togglePin(_ item: ClipboardHistoryItem) {
+        guard let index = items.firstIndex(where: { $0.id == item.id }) else { return }
+        items[index].pinned = item.pinned != true
+        save()
+    }
+
     func writeToPasteboard(_ item: ClipboardHistoryItem) {
         pasteboard.clearContents()
 
@@ -202,9 +208,12 @@ final class ClipboardHistoryStore: ObservableObject {
         let duplicates = items.filter { $0.contentHash == item.contentHash }
         items.removeAll { $0.contentHash == item.contentHash }
         duplicates.forEach(deleteImageFile(of:))
+        var item = item
+        item.pinned = duplicates.first?.pinned
         items.insert(item, at: 0)
         while items.count > maxItems {
-            deleteImageFile(of: items.removeLast())
+            let index = items.lastIndex { $0.pinned != true } ?? (items.count - 1)
+            deleteImageFile(of: items.remove(at: index))
         }
         save()
     }
@@ -229,6 +238,7 @@ final class ClipboardHistoryStore: ObservableObject {
         let imageFileName: String?
         let thumbnailJPEGData: Data?
         let imagePNGData: Data?
+        let pinned: Bool?
         let contentHash: String
     }
 
@@ -257,7 +267,8 @@ final class ClipboardHistoryStore: ObservableObject {
                 text: stored.text,
                 imageFileName: fileName,
                 thumbnailJPEGData: thumbnail,
-                contentHash: stored.contentHash
+                contentHash: stored.contentHash,
+                pinned: stored.pinned
             ))
         }
         items = loaded

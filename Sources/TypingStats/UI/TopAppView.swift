@@ -14,27 +14,50 @@ struct TopAppView: View {
     }
 
     private var content: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("今日应用排行").font(.headline)
-
-            if groups.isEmpty {
-                VStack(spacing: 6) {
-                    Image(systemName: "app.dashed").font(.largeTitle).foregroundStyle(.tertiary)
-                    Text("今天还没有记录").foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 16) {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("今日应用排行")
+                        .font(.system(size: 18, weight: .bold))
+                    Text("各应用键盘输入分布 · 可在设置中配置排除应用")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
-                        ForEach(groups) { group in
-                            deviceSection(group)
-                        }
-                    }
-                    .padding(.trailing, 12)
+                Spacer()
+                let totalApps = groups.reduce(0) { $0 + $1.apps.count }
+                if totalApps > 0 {
+                    Text("共 \(totalApps) 个活跃应用")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .liquidGlassCard(cornerRadius: 999)
                 }
             }
+
+            Group {
+                if groups.isEmpty {
+                    VStack(spacing: 6) {
+                        Image(systemName: "app.dashed").font(.largeTitle).foregroundStyle(.tertiary)
+                        Text("今天还没有记录").foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 18) {
+                            ForEach(groups) { group in
+                                deviceSection(group)
+                            }
+                        }
+                        .padding(.trailing, 6)
+                    }
+                }
+            }
+            .padding(20)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .liquidGlassCard(cornerRadius: 22)
         }
-        .padding()
+        .padding(.top, 2)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .onAppear(perform: reload)
     }
@@ -55,10 +78,12 @@ struct TopAppView: View {
     }
 
     private func deviceSection(_ group: DeviceAppStats) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
             if showsDeviceHeaders {
                 HStack(spacing: 6) {
-                    Image(systemName: group.isSelf ? "desktopcomputer" : "laptopcomputer")
+                    Circle()
+                        .fill(DeviceColor.palette(for: groups.filter { !$0.isSelf }.map(\.id))[group.id] ?? LiquidGlassTheme.chartSky)
+                        .frame(width: 8, height: 8)
                     Text(group.isSelf ? "\(group.deviceName)（本机）" : group.deviceName)
                         .fontWeight(.semibold)
                 }
@@ -66,36 +91,45 @@ struct TopAppView: View {
                 .foregroundStyle(.secondary)
             }
             ForEach(Array(group.apps.enumerated()), id: \.element.bundleId) { index, app in
-                row(rank: index + 1, app: app, group: group)
+                row(rank: index + 1, index: index, app: app)
             }
         }
     }
 
-    private func row(rank: Int, app: AppStat, group: DeviceAppStats) -> some View {
-        HStack(spacing: 12) {
+    private func row(rank: Int, index: Int, app: AppStat) -> some View {
+        let barColor = DeviceColor.appColor(at: index)
+        return HStack(spacing: 14) {
             Text("\(rank)")
+                .font(.system(size: 12, weight: .semibold, design: .monospaced))
                 .monospacedDigit()
                 .foregroundStyle(.secondary)
                 .frame(width: 20, alignment: .trailing)
 
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 6) {
                 HStack {
-                    Text(app.appName).fontWeight(.medium).lineLimit(1)
+                    Text(app.appName)
+                        .font(.system(size: 12, weight: .semibold))
+                        .lineLimit(1)
                     Spacer()
-                    Text("\(chars(app)) 字")
+                    Text("\(chars(app).formatted()) 字")
+                        .font(.system(size: 12, weight: .medium, design: .monospaced))
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
-                        .frame(width: 72, alignment: .trailing)
+                        .frame(width: 80, alignment: .trailing)
                 }
                 GeometryReader { geo in
-                    Capsule()
-                        .fill(DeviceColor.color(for: group.id, isSelf: group.isSelf).opacity(0.35))
-                        .frame(width: max(4, geo.size.width * CGFloat(chars(app)) / CGFloat(maxTotal)))
+                    ZStack(alignment: .leading) {
+                        Capsule()
+                            .fill(Color.primary.opacity(0.06))
+                        Capsule()
+                            .fill(barColor.opacity(0.85))
+                            .frame(width: max(6, geo.size.width * CGFloat(chars(app)) / CGFloat(maxTotal)))
+                    }
                 }
-                .frame(height: 6)
+                .frame(height: 10)
             }
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, 6)
     }
 
     private func reload() {

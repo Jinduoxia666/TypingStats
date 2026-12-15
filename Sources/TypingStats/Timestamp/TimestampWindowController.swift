@@ -11,6 +11,7 @@ enum TimestampPanelKeyAction: Equatable {
 final class TimestampWindowController {
     var onPasteBack: ((NSRunningApplication) -> Void)?
 
+    private let outsideClick = ToolPanelOutsideClickMonitor()
     private var panel: TimestampDesktopPanel?
     private let model = TimestampViewModel()
     private var pasteTargetApplication: NSRunningApplication?
@@ -156,6 +157,7 @@ final class TimestampWindowController {
 
     private func setPinned(_ pinned: Bool) {
         panel?.level = pinned ? .floating : .normal
+        updateOutsideClick(pinned: pinned)
         if pinned {
             pasteTargetApplication = nil
             model.canPasteBack = false
@@ -166,7 +168,16 @@ final class TimestampWindowController {
         panel?.level = isPinned ? .floating : .normal
     }
 
+    private func updateOutsideClick(pinned: Bool) {
+        guard !pinned, let panel else {
+            outsideClick.stop()
+            return
+        }
+        outsideClick.start(panel: panel) { [weak self] in self?.closeIfUnpinned() }
+    }
+
     private func present(activate: Bool) {
+        updateOutsideClick(pinned: isPinned)
         if activate {
             let token = UUID()
             presentationToken = token
@@ -203,6 +214,7 @@ final class TimestampWindowController {
     }
 
     private func close() {
+        outsideClick.stop()
         presentationToken = UUID()
         UserDefaults.standard.set(false, forKey: "timestampWindowVisible")
         pasteTargetApplication = nil
