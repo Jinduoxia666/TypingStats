@@ -32,6 +32,19 @@ enum LaunchdLogReader {
         job.logPaths.map { read(path: $0.path, roles: $0.roles) }
     }
 
+    /// Truncates the given log files in place. Keeping the inode preserves
+    /// permissions and any append handle a running job already holds; missing
+    /// files are skipped because launchd has not written to them yet.
+    static func clear(paths: [String]) throws {
+        var cleared = Set<String>()
+        for path in paths where cleared.insert(path).inserted {
+            guard FileManager.default.fileExists(atPath: path) else { continue }
+            let handle = try FileHandle(forWritingTo: URL(fileURLWithPath: path))
+            defer { try? handle.close() }
+            try handle.truncate(atOffset: 0)
+        }
+    }
+
     static func read(path: String, roles: [String]) -> LaunchdLogFile {
         let attributes = try? FileManager.default.attributesOfItem(atPath: path)
         let size = (attributes?[.size] as? NSNumber)?.int64Value ?? 0

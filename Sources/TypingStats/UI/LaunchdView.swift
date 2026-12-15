@@ -198,6 +198,9 @@ private struct LaunchdJobDetailView: View {
     @State private var plistText: String?
     @State private var logFiles: [LaunchdLogFile] = []
     @State private var isLoadingLogs = false
+    @State private var isClearingLogs = false
+    @State private var confirmsClearLogs = false
+    @State private var logClearError: String?
     @State private var showsRawPlist = false
     @State private var showsPrintOutput = false
     @State private var editableDraft: LaunchdJobDraft?
@@ -217,6 +220,12 @@ private struct LaunchdJobDetailView: View {
         .sheet(item: $editingDraft) { draft in
             LaunchdJobCreationView(draft: draft, onCreate: model.updateJob)
         }
+        .alert("清空日志？", isPresented: $confirmsClearLogs) {
+            Button("清空", role: .destructive) { clearLogs() }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("将清空该任务的 \(clearableLogFiles.count) 个日志文件，此操作不可恢复。")
+        }
         .onChange(of: model.actionResult) { _ in
             // Running the job on demand is the main reason to look at its log.
             reloadLogs()
@@ -227,6 +236,7 @@ private struct LaunchdJobDetailView: View {
             plistText = nil
             // Never leave the previous job's log on screen while this one loads.
             logFiles = []
+            logClearError = nil
             reloadLogs()
             let label = job.label
             let plistPath = job.plistPath
@@ -463,6 +473,19 @@ private struct LaunchdJobDetailView: View {
                             .foregroundStyle(.secondary)
                         Spacer()
                         Button {
+                            confirmsClearLogs = true
+                        } label: {
+                            if isClearingLogs {
+                                ProgressView().controlSize(.small)
+                            } else {
+                                Label("清空", systemImage: "trash")
+                            }
+                        }
+                        .buttonStyle(.borderless)
+                        .font(.caption)
+                        .disabled(isLoadingLogs || isClearingLogs || clearableLogFiles.isEmpty)
+                        .help("清空该任务的全部日志文件")
+                        Button {
                             reloadLogs()
                         } label: {
                             if isLoadingLogs {
@@ -473,7 +496,13 @@ private struct LaunchdJobDetailView: View {
                         }
                         .buttonStyle(.borderless)
                         .font(.caption)
-                        .disabled(isLoadingLogs)
+                        .disabled(isLoadingLogs || isClearingLogs)
+                    }
+                    if let logClearError {
+                        Text(logClearError)
+                            .font(.caption)
+                            .foregroundStyle(.red)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     ForEach(logFiles) { file in
                         logFileView(file)
@@ -563,6 +592,29 @@ private struct LaunchdJobDetailView: View {
             guard job.label == self.job.label else { return }
             logFiles = files
             isLoadingLogs = false
+        }
+    }
+
+    private var clearableLogFiles: [LaunchdLogFile] {
+        logFiles.filter { $0.exists && $0.byteSize > 0 }
+    }
+
+    private func clearLogs() {
+        guard !isClearingLogs else { return }
+        let paths = clearableLogFiles.map(\.path)
+        guard !paths.isEmpty else { return }
+        isClearingLogs = true
+        logClearError = nil
+        Task {
+            do {
+                try await Task.detached(priority: .userInitiated) {
+                    try LaunchdLogReader.clear(paths: paths)
+                }.value
+            } catch {
+                logClearError = "清空日志失败：\(error.localizedDescription)"
+            }
+            isClearingLogs = false
+            reloadLogs()
         }
     }
 

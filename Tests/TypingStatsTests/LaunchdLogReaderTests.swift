@@ -59,6 +59,26 @@ final class LaunchdLogReaderTests: XCTestCase {
         }
     }
 
+    func testClearTruncatesExistingFileAndKeepsIt() throws {
+        let path = try write("first\nsecond\n")
+        try LaunchdLogReader.clear(paths: [path])
+
+        XCTAssertTrue(FileManager.default.fileExists(atPath: path))
+        let file = LaunchdLogReader.read(path: path, roles: ["标准输出"])
+        XCTAssertTrue(file.exists)
+        XCTAssertEqual(file.byteSize, 0)
+        XCTAssertTrue(file.tail.isEmpty)
+    }
+
+    func testClearSkipsMissingFilesAndDuplicatePaths() throws {
+        let path = try write("existing\n")
+        let missing = directory.appendingPathComponent("never-written.log").path
+
+        XCTAssertNoThrow(try LaunchdLogReader.clear(paths: [missing, path, path]))
+        XCTAssertEqual(LaunchdLogReader.read(path: path, roles: ["标准输出"]).byteSize, 0)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: missing))
+    }
+
     func testMissingFileIsReportedWithoutFailure() {
         let file = LaunchdLogReader.read(
             path: directory.appendingPathComponent("never-written.log").path,
