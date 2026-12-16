@@ -320,13 +320,6 @@ struct MenuBarContentView: View {
 
     private func openMainWindow() {
         dismissMenu()
-        state.prepareToOpenMainWindow()
-        NSApp.setActivationPolicy(.regular)
         showMainWindow()
-        DispatchQueue.main.async {
-            state.prepareToOpenMainWindow()
-            NSApp.activate(ignoringOtherApps: true)
-            NSApp.windows.first { $0.canBecomeMain }?.makeKeyAndOrderFront(nil)
-        }
     }
 }

@@ -133,6 +133,7 @@ final class TimestampWindowController {
         )
         window.title = "时间戳转换"
         window.isReleasedWhenClosed = false
+        window.colorSpace = .sRGB
         window.hidesOnDeactivate = false
         window.isMovableByWindowBackground = true
         window.isOpaque = false
@@ -220,7 +221,9 @@ final class TimestampWindowController {
         pasteTargetApplication = nil
         model.canPasteBack = false
         model.stop()
-        panel?.orderOut(nil)
+        let closing = panel
+        panel = nil
+        closing?.closeToolPanel()
     }
 }
 

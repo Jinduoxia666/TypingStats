@@ -109,10 +109,8 @@ struct ClipboardHistoryView: View {
                     .foregroundStyle(.secondary)
                     .frame(width: 18, alignment: .trailing)
 
-                if item.kind == .image, let data = item.thumbnailJPEGData, let image = NSImage(data: data) {
-                    Image(nsImage: image)
-                        .resizable()
-                        .scaledToFill()
+                if item.kind == .image, let data = item.thumbnailJPEGData {
+                    ClipboardRowThumbnail(data: data)
                         .frame(width: 28, height: 22)
                         .clipShape(RoundedRectangle(cornerRadius: 5))
                 }
@@ -387,10 +385,8 @@ private struct QuickPickerCell: View {
                 .foregroundStyle(.secondary)
                 .frame(width: 24, height: 24)
         case .image:
-            if let data = item.thumbnailJPEGData, let image = NSImage(data: data) {
-                Image(nsImage: image)
-                    .resizable()
-                    .scaledToFill()
+            if let data = item.thumbnailJPEGData {
+                ClipboardRowThumbnail(data: data)
                     .frame(width: 30, height: 24)
                     .clipShape(RoundedRectangle(cornerRadius: 5))
                     .overlay(
@@ -404,5 +400,24 @@ private struct QuickPickerCell: View {
                     .frame(width: 24, height: 24)
             }
         }
+    }
+}
+
+/// Keep a small bitmap only while the row is on screen. The detail view
+/// continues to use the full JPEG preview.
+private struct ClipboardRowThumbnail: View {
+    let data: Data
+    @State private var image: CGImage?
+
+    var body: some View {
+        ZStack {
+            if let image {
+                Image(decorative: image, scale: 2)
+                    .resizable()
+                    .scaledToFill()
+            }
+        }
+        .onAppear { image = clipboardThumbnail(from: data, maxPixel: 96) }
+        .onDisappear { image = nil }
     }
 }

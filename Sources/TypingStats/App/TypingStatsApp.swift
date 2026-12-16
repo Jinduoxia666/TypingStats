@@ -8,54 +8,117 @@ struct TypingStatsApp: App {
     @StateObject private var fixedInputSource = FixedInputSourceController()
 
     @StateObject private var menuBarController = MenuBarPanelController()
-    @Environment(\.openWindow) private var openWindow
+    @StateObject private var windows = AppWindowController()
 
     var body: some Scene {
-        let _ = menuBarController.configure(
-            state: appState, inputSource: fixedInputSource, openWindow: openWindow
-        )
-        // Keep menu-only launch behavior on macOS 13 and 14. The visible status
-        // item and its panel are owned by MenuBarPanelController.
+        let _ = menuBarController.configure(state: appState, inputSource: fixedInputSource) {
+            [windows, appState, fixedInputSource] in
+            windows.showDashboard(state: appState, inputSource: fixedInputSource)
+        }
         MenuBarExtra("TypingStats", isInserted: .constant(false)) {
             EmptyView()
         }
-        mainWindow
-
-        Settings {
-            SettingsView()
-                .environmentObject(appState)
-                .environmentObject(fixedInputSource)
+        .commands {
+            CommandGroup(replacing: .newItem) {
+                Button("打开主窗口") {
+                    windows.showDashboard(state: appState, inputSource: fixedInputSource)
+                }
+            }
+            CommandGroup(replacing: .appSettings) {
+                Button("设置…") {
+                    windows.showSettings(state: appState, inputSource: fixedInputSource)
+                }
+                .keyboardShortcut(",", modifiers: .command)
+            }
         }
     }
+}
 
-    private var mainWindow: some Scene {
-        Window("TypingStats", id: "main") {
-            DashboardView()
-                .environmentObject(appState.dashboardStats)
-                .environmentObject(appState.clipboardViewModel)
-                .frame(minWidth: 820, minHeight: 560)
-                .background(TransparentTitleBarAccessor(cornerRadius: 28))
-                .background(
-                    WindowCloseObserver {
-                        AppActivation.returnToMenuBarOnly()
-                    }
-                )
-                .onAppear {
-                    appState.prepareToOpenMainWindow()
-                    AppActivation.showMainWindow()
-                }
-                .onDisappear {
-                    AppActivation.returnToMenuBarOnly()
-                }
+/// Own windows only while open. Closing drops the hosting view and all page
+/// state, while the menu bar continues to own the statistics and monitoring.
+@MainActor
+final class AppWindowController: NSObject, ObservableObject, NSWindowDelegate {
+    private var dashboard: NSWindow?
+    private var settings: NSWindow?
+
+    func showDashboard(state: AppState, inputSource: FixedInputSourceController) {
+        state.prepareToOpenMainWindow()
+        if dashboard == nil {
+            let root = DashboardView { [weak self] in
+                self?.showSettings(state: state, inputSource: inputSource)
+            }
+            .environmentObject(state.dashboardStats)
+            .environmentObject(state.clipboardViewModel)
+            .background(TransparentTitleBarAccessor(cornerRadius: 28))
+            dashboard = makeWindow(title: "TypingStats", size: NSSize(width: 980, height: 640),
+                                   minimum: NSSize(width: 820, height: 560), content: root)
+            dashboard?.setFrameAutosaveName("TypingStatsDashboard")
         }
-        .windowStyle(.hiddenTitleBar)
-        .defaultSize(width: 980, height: 640)
-        .windowResizability(.contentMinSize)
+        present(dashboard)
+    }
 
+    func showSettings(state: AppState, inputSource: FixedInputSourceController) {
+        if settings == nil {
+            let root = SettingsView().environmentObject(state).environmentObject(inputSource)
+            settings = makeWindow(title: "TypingStats 设置", size: NSSize(width: 520, height: 460), content: root)
+        }
+        present(settings)
+    }
+
+    private func makeWindow<Content: View>(title: String, size: NSSize, minimum: NSSize? = nil,
+                                           content: Content) -> NSWindow {
+        var style: NSWindow.StyleMask = [.titled, .closable, .fullSizeContentView]
+        if minimum != nil { style.formUnion([.resizable, .miniaturizable]) }
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: size),
+                              styleMask: style, backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.colorSpace = .sRGB
+        window.title = title
+        if let minimum { window.contentMinSize = minimum }
+        let host = NSHostingView(rootView: content)
+        host.sizingOptions = []
+        window.contentView = host
+        window.center()
+        window.delegate = self
+        return window
+    }
+
+    private func present(_ window: NSWindow?) {
+        guard let window else { return }
+        AppActivation.showMainWindow()
+        if window.isMiniaturized { window.deminiaturize(nil) }
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        guard let closing = notification.object as? NSWindow else { return }
+        closing.delegate = nil
+        closing.contentView = nil
+        if closing === dashboard { dashboard = nil }
+        if closing === settings { settings = nil }
+        guard dashboard == nil, settings == nil else { return }
+        AppActivation.returnToMenuBarOnly()
+        AppActivation.reclaimAfterClose()
+    }
+}
+
+extension NSPanel {
+    func closeToolPanel() {
+        orderOut(nil)
+        contentView = nil
+        close()
+        AppActivation.reclaimAfterClose()
     }
 }
 
 enum AppActivation {
+    /// Give AppKit time to drain the close event before returning free pages.
+    static func reclaimAfterClose() {
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 0.5) {
+            malloc_zone_pressure_relief(nil, 0)
+        }
+    }
+
     static func showMainWindow() {
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
@@ -71,73 +134,5 @@ enum AppActivation {
 private final class TypingStatsDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         false
-    }
-}
-
-private struct WindowCloseObserver: NSViewRepresentable {
-    let onClose: () -> Void
-
-    func makeCoordinator() -> Coordinator {
-        Coordinator(onClose: onClose)
-    }
-
-    func makeNSView(context: Context) -> ObserverView {
-        let view = ObserverView()
-        view.coordinator = context.coordinator
-        return view
-    }
-
-    func updateNSView(_ nsView: ObserverView, context: Context) {
-        context.coordinator.onClose = onClose
-    }
-
-    static func dismantleNSView(_ nsView: ObserverView, coordinator: Coordinator) {
-        coordinator.detach()
-    }
-
-    final class ObserverView: NSView {
-        weak var coordinator: Coordinator?
-
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            coordinator?.attach(to: window)
-        }
-    }
-
-    final class Coordinator {
-        var onClose: () -> Void
-        private weak var observedWindow: NSWindow?
-        private var closeObserver: NSObjectProtocol?
-
-        init(onClose: @escaping () -> Void) {
-            self.onClose = onClose
-        }
-
-        deinit {
-            detach()
-        }
-
-        func attach(to window: NSWindow?) {
-            guard observedWindow !== window else { return }
-            detach()
-            observedWindow = window
-
-            guard let window else { return }
-            closeObserver = NotificationCenter.default.addObserver(
-                forName: NSWindow.willCloseNotification,
-                object: window,
-                queue: .main
-            ) { [weak self] _ in
-                self?.onClose()
-            }
-        }
-
-        func detach() {
-            if let closeObserver {
-                NotificationCenter.default.removeObserver(closeObserver)
-            }
-            closeObserver = nil
-            observedWindow = nil
-        }
     }
 }

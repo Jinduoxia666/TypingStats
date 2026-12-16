@@ -273,23 +273,26 @@ private struct LaunchdJobDetailView: View {
         }
         .task(id: job) {
             editableDraft = nil
-            printOutput = nil
-            plistText = nil
             logFiles = []
             logClearError = nil
             reloadLogs()
-            let label = job.label
-            let plistPath = job.plistPath
-            plistText = await Task.detached(priority: .utility) {
-                plistPath.flatMap(LaunchdService.plistText(at:))
-            }.value
             let draft = await Task.detached(priority: .utility) {
                 LaunchdService.editableDraft(for: job)
             }.value
             if !Task.isCancelled { editableDraft = draft }
-            printOutput = await Task.detached(priority: .utility) {
-                LaunchdService.printOutput(label: label)
-            }.value
+        }
+        .task(id: showsRawPlist ? job : nil) {
+            plistText = nil
+            guard showsRawPlist, let path = job.plistPath else { return }
+            let text = await Task.detached(priority: .utility) { LaunchdService.plistText(at: path) ?? "无法读取 plist 文件" }.value
+            if !Task.isCancelled { plistText = text }
+        }
+        .task(id: showsPrintOutput ? job : nil) {
+            printOutput = nil
+            guard showsPrintOutput else { return }
+            let label = job.label
+            let text = await Task.detached(priority: .utility) { LaunchdService.printOutput(label: label) }.value
+            if !Task.isCancelled { printOutput = text }
         }
     }
 
@@ -670,9 +673,9 @@ private struct LaunchdJobDetailView: View {
 
     private var rawSections: some View {
         VStack(alignment: .leading, spacing: 10) {
-            if let plistText {
+            if job.plistPath != nil {
                 DisclosureGroup("plist 原文", isExpanded: $showsRawPlist) {
-                    rawText(plistText)
+                    rawText(plistText ?? "正在读取…")
                 }
             }
             DisclosureGroup("launchctl print 输出", isExpanded: $showsPrintOutput) {

@@ -12,10 +12,10 @@ final class MenuBarPanelController: NSObject, ObservableObject, NSWindowDelegate
     private var globalMouseMonitor: Any?
     private weak var state: AppState?
     private weak var inputSource: FixedInputSourceController?
-    private var openWindow: OpenWindowAction?
+    private var openDashboard: (() -> Void)?
 
-    func configure(state: AppState, inputSource: FixedInputSourceController, openWindow: OpenWindowAction) {
-        self.openWindow = openWindow
+    func configure(state: AppState, inputSource: FixedInputSourceController, openDashboard: @escaping () -> Void) {
+        self.openDashboard = openDashboard
         guard statusItem == nil else { return }
         self.state = state
         self.inputSource = inputSource
@@ -38,12 +38,12 @@ final class MenuBarPanelController: NSObject, ObservableObject, NSWindowDelegate
 
     @objc private func togglePanel() {
         if panel != nil { close(); return }
-        guard let state, let inputSource, let openWindow,
+        guard let state, let inputSource, let openDashboard,
               let button = statusItem?.button, let buttonWindow = button.window else { return }
 
         let root = MenuBarContentView(
             dismissMenu: { [weak self] in self?.close() },
-            showMainWindow: { openWindow(id: "main") }
+            showMainWindow: openDashboard
         )
             .environmentObject(state)
             .environmentObject(state.hardwareStats)
@@ -54,6 +54,7 @@ final class MenuBarPanelController: NSObject, ObservableObject, NSWindowDelegate
                                styleMask: [.borderless, .nonactivatingPanel],
                                backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
+        window.colorSpace = .sRGB
         window.isOpaque = false
         window.backgroundColor = .clear
         window.hasShadow = true
