@@ -21,6 +21,7 @@ final class CalculatorWindowController {
                                          styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
             window.title = "桌面计算器"
             window.isReleasedWhenClosed = false
+            window.colorSpace = .sRGB
             window.hidesOnDeactivate = false
             window.isMovableByWindowBackground = true
             window.isOpaque = false
@@ -69,7 +70,9 @@ final class CalculatorWindowController {
 
     private func close() {
         UserDefaults.standard.set(false, forKey: "calculatorVisible")
-        panel?.orderOut(nil)
+        let closing = panel
+        panel = nil
+        closing?.closeToolPanel()
     }
 }
 

@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct DashboardView: View {
+    let openSettings: () -> Void
+
     private enum Tab: Int, CaseIterable {
         case today = 1, launchd, clipboard, history, apps, network
 
@@ -117,15 +119,13 @@ struct DashboardView: View {
 
             Spacer()
 
-            if #available(macOS 14.0, *) {
-                SettingsLink {
-                    Image(systemName: "gearshape")
-                        .font(.system(size: 13, weight: .medium))
-                        .frame(width: 16, height: 16)
-                }
-                .buttonStyle(LiquidGlassButtonStyle(variant: .clear, horizontalPadding: 8, verticalPadding: 8))
-                .help("设置 (⌘,)")
+            Button(action: openSettings) {
+                Image(systemName: "gearshape")
+                    .font(.system(size: 13, weight: .medium))
+                    .frame(width: 16, height: 16)
             }
+            .buttonStyle(LiquidGlassButtonStyle(variant: .clear, horizontalPadding: 8, verticalPadding: 8))
+            .help("设置 (⌘,)")
         }
         .padding(.leading, 92)
         .padding(.trailing, 20)

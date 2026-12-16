@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 @testable import TypingStats
 
@@ -33,6 +34,27 @@ final class ClipboardViewModelTests: XCTestCase {
         XCTAssertEqual(model.quickItems, [code])
         model.update(items: [note])
         XCTAssertTrue(model.quickItems.isEmpty)
+    }
+
+    func testRowThumbnailIsBoundedAndKeepsAspectRatio() throws {
+        let bitmap = try XCTUnwrap(NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: 640, pixelsHigh: 320, bitsPerSample: 8,
+            samplesPerPixel: 3, hasAlpha: false, isPlanar: false, colorSpaceName: .deviceRGB,
+            bytesPerRow: 0, bitsPerPixel: 0
+        ))
+        let data = try XCTUnwrap(bitmap.representation(using: .jpeg, properties: [:]))
+        let row = try XCTUnwrap(clipboardThumbnail(from: data, maxPixel: 96))
+        XCTAssertEqual(row.width, 96)
+        XCTAssertEqual(row.height, 48)
+        XCTAssertNil(clipboardThumbnail(from: Data(), maxPixel: 96))
+    }
+
+    func testShortTitleKeepsFullTextSearchable() {
+        let prefix = String(repeating: "字", count: 160)
+        let entry = item("   " + prefix + "needle")
+        XCTAssertEqual(entry.previewTitle, prefix)
+        XCTAssertEqual(ClipboardFilter.all.apply(to: [entry], search: "NEEDLE"), [entry])
+        XCTAssertEqual(item("  \n ").previewTitle, "空文本")
     }
 
     func testPinDecodesFromLegacyAndNewHistory() throws {

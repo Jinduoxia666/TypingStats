@@ -27,6 +27,7 @@ final class ClipboardHistoryWindowController {
                 defer: false
             )
             panel.isReleasedWhenClosed = false
+            panel.colorSpace = .sRGB
             panel.isFloatingPanel = true
             panel.hidesOnDeactivate = false
             panel.level = .popUpMenu
@@ -62,9 +63,9 @@ final class ClipboardHistoryWindowController {
         removeKeyMonitor()
         pinned = false
         searching = false
-        window?.orderOut(nil)
-        window?.close()
+        let closing = window
         window = nil
+        closing?.closeToolPanel()
         if returnToMenuBarOnly {
             AppActivation.returnToMenuBarOnly()
         }

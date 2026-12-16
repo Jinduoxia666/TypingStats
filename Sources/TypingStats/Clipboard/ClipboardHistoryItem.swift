@@ -31,8 +31,8 @@ struct ClipboardHistoryItem: Identifiable, Codable, Equatable {
     var previewTitle: String {
         switch kind {
         case .text:
-            let trimmed = (text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            return trimmed.isEmpty ? "空文本" : trimmed
+            guard let text, let start = text.firstIndex(where: { !$0.isWhitespace }) else { return "空文本" }
+            return text[start...].prefix(160).trimmingCharacters(in: .whitespacesAndNewlines)
         case .image:
             return "图片"
         }
@@ -45,7 +45,7 @@ enum ClipboardFilter: String, CaseIterable {
     func apply(to items: [ClipboardHistoryItem], search: String) -> [ClipboardHistoryItem] {
         let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
         return items.filter { item in
-            guard query.isEmpty || item.previewTitle.localizedCaseInsensitiveContains(query) else { return false }
+            guard query.isEmpty || (item.text ?? item.previewTitle).localizedCaseInsensitiveContains(query) else { return false }
             switch self {
             case .all: return true
             case .pinned: return item.pinned == true

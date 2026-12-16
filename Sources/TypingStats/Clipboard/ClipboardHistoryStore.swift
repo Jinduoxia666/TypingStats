@@ -92,7 +92,7 @@ final class ClipboardHistoryStore: ObservableObject {
             pasteboard.setString(item.text ?? "", forType: .string)
         case .image:
             guard let fileName = item.imageFileName,
-                  let data = try? Data(contentsOf: imagesDirectory.appendingPathComponent(fileName)),
+                  let data = try? Data(contentsOf: imagesDirectory.appendingPathComponent(fileName), options: .mappedIfSafe),
                   let image = NSImage(data: data) else { return }
             pasteboard.writeObjects([image])
         }
@@ -111,8 +111,7 @@ final class ClipboardHistoryStore: ObservableObject {
                 clipboardLogger.notice("Clipboard text skipped: \(textBytes, privacy: .public) bytes exceeds history limit")
                 return
             }
-            let trimmed = string.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmed.isEmpty else { return }
+            guard string.contains(where: { !$0.isWhitespace }) else { return }
             add(ClipboardHistoryItem(
                 id: UUID(),
                 kind: .text,
@@ -243,7 +242,7 @@ final class ClipboardHistoryStore: ObservableObject {
     }
 
     private func load() {
-        guard let data = try? Data(contentsOf: storageURL),
+        guard let data = try? Data(contentsOf: storageURL, options: .mappedIfSafe),
               let decoded = try? JSONDecoder().decode([StoredItem].self, from: data) else {
             pruneOrphanImageFiles(referenced: [])
             return
@@ -301,18 +300,20 @@ private func clipboardContentHash(_ data: Data) -> String {
     SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
 }
 
-/// Downscaled JPEG preview via ImageIO, which decodes at thumbnail size
+/// Downscaled preview via ImageIO, which decodes at thumbnail size
 /// instead of decompressing the full image first.
-private func clipboardThumbnailJPEG(from data: Data, maxPixel: Int = 640) -> Data? {
+func clipboardThumbnail(from data: Data, maxPixel: Int) -> CGImage? {
     let options: [CFString: Any] = [
         kCGImageSourceCreateThumbnailFromImageAlways: true,
         kCGImageSourceThumbnailMaxPixelSize: maxPixel,
         kCGImageSourceCreateThumbnailWithTransform: true
     ]
-    guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-          let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
-        return nil
-    }
+    guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+    return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+}
+
+private func clipboardThumbnailJPEG(from data: Data) -> Data? {
+    guard let cgImage = clipboardThumbnail(from: data, maxPixel: 640) else { return nil }
     let rep = NSBitmapImageRep(cgImage: cgImage)
     return rep.representation(using: .jpeg, properties: [.compressionFactor: 0.8])
 }
